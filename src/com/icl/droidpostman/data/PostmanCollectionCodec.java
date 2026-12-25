@@ -72,7 +72,7 @@ public final class PostmanCollectionCodec implements CollectionCodec {
     }
 
     private static JSONObject encodeUrl(ApiRequest r, boolean includeSecrets) throws JSONException {
-        String raw = r.url;
+        String raw = includeSecrets ? r.url : RequestAssembler.maskSecrets(r.url);
         JSONObject url = new JSONObject().put("raw", raw);
         if (!r.params.isEmpty()) url.put("query", encodePairs(r.params, includeSecrets, false));
         return url;
@@ -83,7 +83,9 @@ public final class PostmanCollectionCodec implements CollectionCodec {
         JSONArray arr = new JSONArray();
         for (KeyValue kv : list) {
             boolean mask = !includeSecrets
-                    && (kv.secret || (isHeaders && RequestAssembler.isSensitiveHeaderName(kv.key)));
+                    && (kv.secret || (isHeaders
+                            ? RequestAssembler.isSensitiveHeaderName(kv.key)
+                            : RequestAssembler.isSensitiveFieldName(kv.key)));
             JSONObject o = new JSONObject()
                     .put("key", kv.key)
                     .put("value", mask ? "" : kv.value)
@@ -97,7 +99,8 @@ public final class PostmanCollectionCodec implements CollectionCodec {
     private static JSONArray encodeVariables(List<KeyValue> vars, boolean includeSecrets) throws JSONException {
         JSONArray arr = new JSONArray();
         for (KeyValue kv : vars) {
-            boolean mask = !includeSecrets && kv.secret;
+            boolean mask = !includeSecrets
+                    && (kv.secret || RequestAssembler.isSensitiveFieldName(kv.key));
             JSONObject o = new JSONObject()
                     .put("key", kv.key)
                     .put("value", mask ? "" : kv.value)
@@ -151,10 +154,11 @@ public final class PostmanCollectionCodec implements CollectionCodec {
     private static JSONObject encodeBody(ApiRequest r, boolean includeSecrets) throws JSONException {
         switch (r.bodyType) {
             case JSON:
-                return new JSONObject().put("mode", "raw").put("raw", r.body)
+                return new JSONObject().put("mode", "raw").put("raw", includeSecrets ? r.body : RequestAssembler.maskSecrets(r.body))
                         .put("options", new JSONObject().put("raw", new JSONObject().put("language", "json")));
             case TEXT:
-                return new JSONObject().put("mode", "raw").put("raw", r.body);
+                return new JSONObject().put("mode", "raw")
+                        .put("raw", includeSecrets ? r.body : RequestAssembler.maskSecrets(r.body));
             case FORM:
                 return new JSONObject().put("mode", "urlencoded").put("urlencoded", encodePairs(r.form, includeSecrets, false));
             case MULTIPART:
@@ -252,6 +256,14 @@ public final class PostmanCollectionCodec implements CollectionCodec {
             r.authA = findAttr(auth.optJSONArray("basic"), "username");
             r.authB = findAttr(auth.optJSONArray("basic"), "password");
         } else if ("apikey".equals(type)) {
+            if ("query".equalsIgnoreCase(findAttr(auth.optJSONArray("apikey"), "in"))) {
+                String key = findAttr(auth.optJSONArray("apikey"), "key");
+                if (!key.isEmpty()) {
+                    r.params.add(new KeyValue(key,
+                            findAttr(auth.optJSONArray("apikey"), "value"), true, null, true));
+                }
+                return;
+            }
             r.authType = AuthType.API_KEY;
             r.authA = findAttr(auth.optJSONArray("apikey"), "key");
             r.authB = findAttr(auth.optJSONArray("apikey"), "value");

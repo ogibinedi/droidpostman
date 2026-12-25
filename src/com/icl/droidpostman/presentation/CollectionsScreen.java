@@ -31,13 +31,16 @@ final class CollectionsScreen implements Screen {
     private final ScrollView root;
     private final EditText searchInput;
     private final LinearLayout list;
+    private final Runnable onEnvChanged;
     private String query = "";
 
-    CollectionsScreen(Context ctx, AppContainer app, FilePickerHost picker, Consumer<ApiRequest> opener) {
+    CollectionsScreen(Context ctx, AppContainer app, FilePickerHost picker, Consumer<ApiRequest> opener,
+                      Runnable onEnvChanged) {
         this.ctx = ctx;
         this.app = app;
         this.picker = picker;
         this.opener = opener;
+        this.onEnvChanged = onEnvChanged;
         root = new ScrollView(ctx);
         root.setBackgroundColor(Ui.BG);
         LinearLayout col = Ui.column(ctx);
@@ -199,8 +202,9 @@ final class CollectionsScreen implements Screen {
                             Environment env = new Environment(c.name + " (vars)");
                             env.vars = ApiRequest.copyList(c.variables);
                             app.environments.save(env);
-                            if (app.environments.activeId() == null) app.environments.setActive(env.id);
-                            Toast.makeText(ctx, "Created environment \"" + env.name + "\"",
+                            app.environments.setActive(env.id);
+                            onEnvChanged.run();
+                            Toast.makeText(ctx, "Active environment: \"" + env.name + "\"",
                                     Toast.LENGTH_SHORT).show();
                         });
             }

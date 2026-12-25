@@ -165,9 +165,21 @@ public final class DomainTest {
         apiKeyReq.authA = "X-Custom-Key";
         apiKeyReq.authB = "k123";
         apiKeyReq.headers.add(new KeyValue("Cookie", "a=1", true));
+        apiKeyReq.headers.add(new KeyValue("X-API-Key", "manual-k", true));
         PreparedRequest apiKeyPrep = new RequestAssembler().assemble(apiKeyReq);
         ok(apiKeyPrep.sensitiveHeaders.contains("x-custom-key"), "api key marked sensitive");
         ok(apiKeyPrep.sensitiveHeaders.contains("cookie"), "cookie header marked sensitive");
+        ok(apiKeyPrep.sensitiveHeaders.contains("x-api-key"), "manual X-API-Key marked sensitive");
+
+        // Secret masking helpers for export (query string, JSON body, field names)
+        ok(RequestAssembler.isSensitiveHeaderName("X-Auth-Token"), "X-Auth-Token is sensitive header");
+        ok(RequestAssembler.isSensitiveFieldName("api_key"), "api_key is sensitive field");
+        ok(RequestAssembler.isSensitiveFieldName("password"), "password is sensitive field");
+        ok(!RequestAssembler.isSensitiveFieldName("username"), "username is not sensitive field");
+        eq(RequestAssembler.maskSecrets("{\"user\":\"igoy\",\"password\":\"s\\\"ec\",\"token\":\"abc\"}"),
+                "{\"user\":\"igoy\",\"password\":\"\",\"token\":\"\"}", "mask JSON body secrets");
+        eq(RequestAssembler.maskSecrets("https://api.example.com/items?api_key=xyz&page=2#top"),
+                "https://api.example.com/items?api_key=&page=2#top", "mask URL query secrets");
     }
 
     private static void testCurlRoundTrip() {

@@ -60,7 +60,27 @@ public final class RequestAssembler {
         String lower = name.trim().toLowerCase(Locale.US);
         return lower.equals("authorization")
                 || lower.equals("proxy-authorization")
-                || lower.equals("cookie");
+                || lower.equals("cookie")
+                || lower.equals("x-api-key")
+                || lower.equals("api-key")
+                || lower.equals("apikey")
+                || lower.equals("x-auth-token");
+    }
+
+    /** Query, form, JSON and variable names whose values count as secrets when exporting. */
+    private static final String SECRET_FIELDS =
+            "password|passwd|secret|client_secret|token|access_token|refresh_token|api_key|apikey|api-key";
+
+    public static boolean isSensitiveFieldName(String name) {
+        return name != null && name.trim().toLowerCase(Locale.US).matches(SECRET_FIELDS);
+    }
+
+    /** Blanks secret values inside a JSON body or a URL query string. */
+    public static String maskSecrets(String text) {
+        if (text == null) return null;
+        return text
+                .replaceAll("(?i)(\"(?:" + SECRET_FIELDS + ")\"\\s*:\\s*\")(?:\\\\.|[^\"\\\\])*(\")", "$1$2")
+                .replaceAll("(?i)([?&](?:" + SECRET_FIELDS + ")=)[^&#\\s]*", "$1");
     }
 
     /** True when auth credentials would be sent over unencrypted HTTP to a non-local host. */

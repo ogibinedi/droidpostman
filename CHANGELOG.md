@@ -4,6 +4,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-25
+
+### Security
+- Memperluas deteksi header sensitif (`RequestAssembler.isSensitiveHeaderName`) dengan `X-API-Key`, `API-Key`, `ApiKey`, dan `X-Auth-Token` sehingga header manual tanpa tanda `Key` ikut di-strip saat redirect lintas origin, di-mask saat export `exclude secrets`, dan terenkripsi at-rest.
+- Memperketat export Postman v2.1 (`exclude secrets`) dengan `RequestAssembler.isSensitiveFieldName` & `maskSecrets`: ikut mengosongkan nilai sensitif (`password`, `passwd`, `secret`, `client_secret`, `token`, `access_token`, `refresh_token`, `api_key`, `apikey`, `api-key`) pada URL raw, query params, form/multipart, variabel collection, serta body JSON/teks.
+
+### Fixed
+- `PostmanCollectionCodec` kini mengimpor auth Postman tipe `apikey` dengan `"in": "query"` sebagai query param bertanda `secret=true` (bukan header).
+- `CollectionsScreen` kini menerima callback `onEnvChanged` dari `MainActivity` sehingga chip `Env:` langsung diperbarui dan environment baru dari variabel collection langsung aktif meski sebelumnya sudah ada environment aktif.
+
+### Changed
+- Test suite diperluas menjadi **115 assertion** (`88` domain + `27` HTTP gateway).
+- Versi dinaikkan ke `0.6.2` (`versionCode=10`) di `version.properties` dan `AndroidManifest.xml`.
+
 ## [0.6.1] - 2026-12-25
 
 ### Security

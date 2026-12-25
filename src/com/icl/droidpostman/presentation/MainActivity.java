@@ -65,7 +65,7 @@ public class MainActivity extends Activity implements FilePickerHost {
         requestScreen = new RequestScreen(this, app, this, this::updateEnvChip);
         screens = new Screen[]{
                 requestScreen,
-                new CollectionsScreen(this, app, this, r -> open(requestScreen, r)),
+                new CollectionsScreen(this, app, this, r -> open(requestScreen, r), this::updateEnvChip),
                 new HistoryScreen(this, app, r -> open(requestScreen, r)),
                 new EnvironmentScreen(this, app, this, this::updateEnvChip)};
 

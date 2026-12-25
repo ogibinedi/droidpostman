@@ -192,7 +192,7 @@ public final class HttpGatewayTest {
             ok(bigRes.truncated, "big response marked truncated");
             eq(bigRes.size, (long) (5 * 1024 * 1024), "big response capped at 5 MB");
 
-            // Cross-origin redirect strips Authorization, manual Cookie, and API key headers
+            // Cross-origin redirect strips Authorization, manual Cookie, and manual X-API-Key (via RequestAssembler)
             HttpUrlConnectionGateway crossGw = new HttpUrlConnectionGateway(files, new InMemoryCookieJar());
             ApiResponse crossRes = crossGw.execute(new PreparedRequest("GET", base + "/redir-cross",
                     Arrays.asList(
@@ -202,6 +202,16 @@ public final class HttpGatewayTest {
                     null, null, 5000, true, new HashSet<>(Arrays.asList("x-api-key"))));
             eq(crossRes.code, 200, "cross redirect status");
             eq(crossRes.body, "auth=;key=;cookie=", "cross redirect strips credentials");
+
+            // Assembled request with unflagged manual X-API-Key also strips on cross-origin redirect
+            com.icl.droidpostman.domain.model.ApiRequest manualKeyReq =
+                    new com.icl.droidpostman.domain.model.ApiRequest();
+            manualKeyReq.url = base + "/redir-cross";
+            manualKeyReq.headers.add(new KeyValue("X-API-Key", "unflagged", true));
+            PreparedRequest manualKeyPrep =
+                    new com.icl.droidpostman.domain.usecase.RequestAssembler().assemble(manualKeyReq);
+            ApiResponse manualKeyRes = crossGw.execute(manualKeyPrep);
+            eq(manualKeyRes.body, "auth=;key=;cookie=", "cross redirect strips unflagged manual X-API-Key");
 
             // 302 POST->GET redirect strips Content-Type
             ApiResponse postRedir = gw.execute(new PreparedRequest("POST", base + "/redir-post",
