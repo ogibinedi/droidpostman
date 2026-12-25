@@ -5,7 +5,11 @@ import java.io.IOException;
 
 /** Converts a collection to and from an external file format (Postman v2.1). */
 public interface CollectionCodec {
-    String encode(RequestCollection collection);
+    default String encode(RequestCollection collection) {
+        return encode(collection, true);
+    }
+
+    String encode(RequestCollection collection, boolean includeSecrets);
 
     RequestCollection decode(String text) throws IOException;
 }

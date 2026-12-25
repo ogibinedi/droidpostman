@@ -36,12 +36,14 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.icl.droidpostman.di.AppContainer;
+import com.icl.droidpostman.domain.gateway.HttpGateway;
 import com.icl.droidpostman.domain.model.ApiRequest;
 import com.icl.droidpostman.domain.model.ApiResponse;
 import com.icl.droidpostman.domain.model.AuthType;
 import com.icl.droidpostman.domain.model.BodyType;
 import com.icl.droidpostman.domain.model.KeyValue;
 import com.icl.droidpostman.domain.model.RequestCollection;
+import com.icl.droidpostman.domain.usecase.CurlParser;
 import com.icl.droidpostman.domain.usecase.JsonFormatter;
 import com.icl.droidpostman.domain.usecase.RequestAssembler;
 import com.icl.droidpostman.domain.usecase.VariableResolver;
@@ -52,6 +54,7 @@ import com.icl.droidpostman.presentation.ui.Tabs;
 import com.icl.droidpostman.presentation.ui.Ui;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Future;
 
 final class RequestScreen implements Screen {
     private final Context ctx;
@@ -84,6 +87,8 @@ final class RequestScreen implements Screen {
     private String findQuery = "";
 
     private ApiRequest current = new ApiRequest();
+    private HttpGateway.Cancellation activeCancel;
+    private Future<?> activeTask;
 
     RequestScreen(Context ctx, AppContainer app, FilePickerHost picker, Runnable onEnvChanged) {
         this.ctx = ctx;
@@ -136,6 +141,7 @@ final class RequestScreen implements Screen {
 
         params = new KeyValueEditor(ctx);
         headers = new KeyValueEditor(ctx);
+        headers.setSecretsEnabled(true);
         authType = Ui.spinner(ctx, AuthType.labels());
         authA = Ui.input(ctx, "");
         authB = Ui.input(ctx, "");
@@ -278,6 +284,11 @@ final class RequestScreen implements Screen {
 
     @Override public void onShow() {
         onEnvChanged.run();
+    }
+
+    ApiRequest snapshot() {
+        current = collect();
+        return current.copy();
     }
 
     void load(ApiRequest r) {
@@ -440,6 +451,10 @@ final class RequestScreen implements Screen {
     }
 
     private void send() {
+        if (activeCancel != null) {
+            cancelSend();
+            return;
+        }
         final ApiRequest req = collect();
         current = req;
         ApiRequest resolved = new VariableResolver().resolve(req, app.environments.active());
@@ -452,19 +467,38 @@ final class RequestScreen implements Screen {
         dispatchSend(req);
     }
 
+    private void cancelSend() {
+        HttpGateway.Cancellation c = activeCancel;
+        Future<?> f = activeTask;
+        activeCancel = null;
+        activeTask = null;
+        if (c != null) c.cancel();
+        if (f != null) f.cancel(true);
+        sendButton.setText("Send");
+        statusBadge.setText("CANCEL");
+        statusBadge.setTextColor(Ui.WARN);
+        statusBadge.setBackground(Ui.rounded(ctx, Ui.WARN_SOFT, 0, 6));
+        meta.setText("Request cancelled");
+    }
+
     private void dispatchSend(final ApiRequest req) {
         fullPreview = false;
-        sendButton.setEnabled(false);
+        final HttpGateway.Cancellation cancel = new HttpGateway.Cancellation();
+        activeCancel = cancel;
+        sendButton.setText("Cancel");
         statusBadge.setText("WAIT");
         statusBadge.setTextColor(Ui.INFO);
         statusBadge.setBackground(Ui.rounded(ctx, Ui.INFO_SOFT, 0, 6));
         meta.setText("Sending request…");
         responseText.setText("");
-        app.io.submit(() -> {
-            ApiResponse res = app.sendRequest.execute(req);
+        activeTask = app.io.submit(() -> {
+            ApiResponse res = app.sendRequest.execute(req, cancel);
             main.post(() -> {
+                if (activeCancel != cancel) return;
+                activeCancel = null;
+                activeTask = null;
+                sendButton.setText("Send");
                 lastResponse = res;
-                sendButton.setEnabled(true);
                 updateCookieCount();
                 renderResponse();
             });
@@ -476,6 +510,7 @@ final class RequestScreen implements Screen {
         statusBadge.setText("IDLE");
         statusBadge.setTextColor(Ui.MUTED);
         statusBadge.setBackground(Ui.rounded(ctx, Ui.SURFACE, Ui.LINE, 6));
+        meta.setTextColor(Ui.MUTED);
         meta.setText("Response will appear here");
         responseText.setText("");
         findCount.setText("");
@@ -491,6 +526,7 @@ final class RequestScreen implements Screen {
             statusBadge.setText("ERR");
             statusBadge.setTextColor(Ui.ERR);
             statusBadge.setBackground(Ui.rounded(ctx, Ui.ERR_SOFT, 0, 6));
+            meta.setTextColor(Ui.MUTED);
             meta.setText(r.timeMs + " ms");
             codeScroll.setVisibility(View.VISIBLE);
             previewHost.setVisibility(View.GONE);
@@ -502,7 +538,10 @@ final class RequestScreen implements Screen {
         statusBadge.setText(label);
         statusBadge.setTextColor(Ui.statusColor(r.code));
         statusBadge.setBackground(Ui.rounded(ctx, Ui.statusBg(r.code), 0, 6));
-        meta.setText(r.timeMs + " ms  ·  " + formatSize(r.size));
+        String metaText = r.timeMs + " ms  ·  " + formatSize(r.size)
+                + (r.truncated ? "  ·  truncated (>5 MB)" : "");
+        meta.setText(metaText);
+        meta.setTextColor(r.truncated ? Ui.WARN : Ui.MUTED);
 
         if (respTab == 2) {
             codeScroll.setVisibility(View.GONE);
@@ -522,6 +561,13 @@ final class RequestScreen implements Screen {
             findCount.setText("");
             responseText.setText("Image response (" + r.contentType() + ", "
                     + formatSize(r.size) + ").\nSwitch to the Preview tab to view.");
+            return;
+        }
+        if (r.isBinary()) {
+            findCount.setText("");
+            responseText.setText("Binary response (" + r.mimeType() + ", "
+                    + formatSize(r.size) + (r.truncated ? ", truncated at 5 MB" : "")
+                    + ").\nTap Save to download the raw file.");
             return;
         }
         if (r.body == null || r.body.isEmpty()) {
@@ -669,6 +715,10 @@ final class RequestScreen implements Screen {
     }
 
     void destroy() {
+        if (activeCancel != null) activeCancel.cancel();
+        if (activeTask != null) activeTask.cancel(true);
+        activeCancel = null;
+        activeTask = null;
         clearPreview();
     }
 
@@ -697,14 +747,13 @@ final class RequestScreen implements Screen {
 
     private void saveResponse() {
         if (lastResponse == null) return;
-        if (respTab != 1 && lastResponse.isImage()) {
-            String ct = lastResponse.contentType();
-            String mime = ct.contains(";") ? ct.substring(0, ct.indexOf(';')).trim() : ct;
-            String ext = mime.contains("png") ? ".png"
-                    : mime.contains("jpeg") || mime.contains("jpg") ? ".jpg"
-                    : mime.contains("webp") ? ".webp"
-                    : mime.contains("gif") ? ".gif" : ".bin";
-            picker.saveBytes("response" + ext, lastResponse.rawBytes, mime);
+        if (lastResponse.truncated) {
+            Toast.makeText(ctx, "Warning: response was truncated at 5 MB", Toast.LENGTH_LONG).show();
+        }
+        if (respTab != 1 && (lastResponse.isImage() || lastResponse.isBinary())) {
+            String mime = lastResponse.mimeType();
+            if (mime.isEmpty()) mime = "application/octet-stream";
+            picker.saveBytes("response" + extensionForMime(mime), lastResponse.rawBytes, mime);
             return;
         }
         boolean showHeaders = respTab == 1;
@@ -714,6 +763,19 @@ final class RequestScreen implements Screen {
         String ext = isJson ? ".json" : (isHtml ? ".html" : ".txt");
         String mime = isJson ? "application/json" : (isHtml ? "text/html" : "text/plain");
         picker.saveFile("response" + ext, text, mime);
+    }
+
+    private static String extensionForMime(String mime) {
+        if (mime.contains("png")) return ".png";
+        if (mime.contains("jpeg") || mime.contains("jpg")) return ".jpg";
+        if (mime.contains("webp")) return ".webp";
+        if (mime.contains("gif")) return ".gif";
+        if (mime.contains("pdf")) return ".pdf";
+        if (mime.contains("zip")) return ".zip";
+        if (mime.contains("gzip")) return ".gz";
+        if (mime.equals("audio/mpeg")) return ".mp3";
+        if (mime.equals("video/mp4")) return ".mp4";
+        return ".bin";
     }
 
     private String plainBodyText(ApiResponse r) {
@@ -744,9 +806,16 @@ final class RequestScreen implements Screen {
     void importCurl() {
         Dialogs.multiline(ctx, "Import cURL", "curl -X POST https://api.example.com/items ...", "Import", text -> {
             try {
-                ApiRequest parsed = app.curlParser.parse(text);
-                load(parsed);
-                Toast.makeText(ctx, "Imported " + parsed.method + " request", Toast.LENGTH_SHORT).show();
+                CurlParser.ParseResult res = app.curlParser.parseDetailed(text);
+                load(res.request);
+                Toast.makeText(ctx, "Imported " + res.request.method + " request", Toast.LENGTH_SHORT).show();
+                if (!res.warnings.isEmpty()) {
+                    new android.app.AlertDialog.Builder(ctx)
+                            .setTitle("Import warnings")
+                            .setMessage(String.join("\n\n", res.warnings))
+                            .setPositiveButton("OK", null)
+                            .show();
+                }
             } catch (Exception e) {
                 Toast.makeText(ctx, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }

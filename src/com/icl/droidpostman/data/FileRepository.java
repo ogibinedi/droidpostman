@@ -17,6 +17,7 @@ import org.json.JSONObject;
 /** Generic JSON-array-in-a-file store. Subclasses only describe how to map one item. */
 abstract class FileRepository<T> {
     private final File file;
+    private volatile boolean loadFailed;
 
     FileRepository(File file) {
         this.file = file;
@@ -30,20 +31,33 @@ abstract class FileRepository<T> {
 
     public synchronized List<T> all() {
         List<T> out = new ArrayList<>();
+        loadFailed = false;
+        if (!file.exists()) return out;
         try {
-            if (!file.exists()) return out;
             JSONArray arr = new JSONArray(readText());
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o != null) out.add(fromJson(o));
             }
-        } catch (IOException | JSONException e) {
-            // corrupted file: start fresh rather than crash
+        } catch (JSONException e) {
+            backupCorruptFile();
+        } catch (IOException e) {
+            loadFailed = true;
         }
         return out;
     }
 
+    private void backupCorruptFile() {
+        File backup = new File(file.getPath() + ".corrupt-" + System.currentTimeMillis() + ".bak");
+        if (!file.renameTo(backup)) {
+            loadFailed = true;
+        }
+    }
+
     synchronized void writeAll(List<T> items) {
+        if (loadFailed) {
+            throw new IllegalStateException("Refusing to overwrite unreadable " + file.getName());
+        }
         try {
             JSONArray arr = new JSONArray();
             for (T t : items) arr.put(toJson(t));

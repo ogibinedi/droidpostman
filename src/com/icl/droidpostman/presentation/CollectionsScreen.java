@@ -13,6 +13,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.icl.droidpostman.di.AppContainer;
 import com.icl.droidpostman.domain.model.ApiRequest;
+import com.icl.droidpostman.domain.model.Environment;
 import com.icl.droidpostman.domain.model.RequestCollection;
 import com.icl.droidpostman.presentation.ui.Dialogs;
 import com.icl.droidpostman.presentation.ui.Ui;
@@ -188,8 +189,21 @@ final class CollectionsScreen implements Screen {
     private void doImport(String text) {
         try {
             RequestCollection c = app.importCollection.execute(text);
-            Toast.makeText(ctx, "Imported \"" + c.name + "\" (" + c.requests.size() + " requests)",
-                    Toast.LENGTH_SHORT).show();
+            String msg = "Imported \"" + c.name + "\" (" + c.requests.size() + " requests)";
+            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show();
+            if (!c.variables.isEmpty()) {
+                Dialogs.confirm(ctx,
+                        "This collection defines " + c.variables.size()
+                                + " variable(s). Import them as an Environment so {{var}} works?",
+                        () -> {
+                            Environment env = new Environment(c.name + " (vars)");
+                            env.vars = ApiRequest.copyList(c.variables);
+                            app.environments.save(env);
+                            if (app.environments.activeId() == null) app.environments.setActive(env.id);
+                            Toast.makeText(ctx, "Created environment \"" + env.name + "\"",
+                                    Toast.LENGTH_SHORT).show();
+                        });
+            }
             onShow();
         } catch (IOException e) {
             Toast.makeText(ctx, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -197,11 +211,17 @@ final class CollectionsScreen implements Screen {
     }
 
     private void exportMenu(RequestCollection c) {
-        String json = app.codec.encode(c);
         String filename = c.name.replaceAll("[^a-zA-Z0-9._-]+", "_") + ".postman_collection.json";
         Dialogs.choices(ctx, "Export \"" + c.name + "\"",
-                new String[]{"Save as JSON file", "Copy JSON to clipboard"}, which -> {
-                    if (which == 0) {
+                new String[]{
+                        "Save JSON (exclude secrets)",
+                        "Save JSON (include secrets)",
+                        "Copy JSON (exclude secrets)",
+                        "Copy JSON (include secrets)"
+                }, which -> {
+                    boolean includeSecrets = which == 1 || which == 3;
+                    String json = app.codec.encode(c, includeSecrets);
+                    if (which < 2) {
                         picker.saveFile(filename, json, "application/json");
                     } else {
                         ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);

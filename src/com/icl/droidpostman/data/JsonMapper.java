@@ -7,6 +7,7 @@ import com.icl.droidpostman.domain.model.BodyType;
 import com.icl.droidpostman.domain.model.Environment;
 import com.icl.droidpostman.domain.model.KeyValue;
 import com.icl.droidpostman.domain.model.RequestCollection;
+import com.icl.droidpostman.domain.usecase.RequestAssembler;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
@@ -17,32 +18,43 @@ final class JsonMapper {
     private JsonMapper() {}
 
     static JSONArray pairs(List<KeyValue> list, SecretCipher cipher) throws JSONException {
+        return pairs(list, cipher, false);
+    }
+
+    static JSONArray pairs(List<KeyValue> list, SecretCipher cipher, boolean protectSensitiveHeaders) throws JSONException {
         JSONArray a = new JSONArray();
         for (KeyValue kv : list) {
-            String value = kv.secret && cipher != null ? cipher.encrypt(kv.value) : kv.value;
+            boolean encrypt = kv.secret || (protectSensitiveHeaders && RequestAssembler.isSensitiveHeaderName(kv.key));
+            String value = encrypt && cipher != null ? cipher.encrypt(kv.value) : kv.value;
             JSONObject o = new JSONObject().put("k", kv.key).put("v", value).put("on", kv.enabled);
             if (kv.file != null) o.put("f", kv.file);
-            if (kv.secret) o.put("sec", true);
+            if (kv.secret || encrypt) o.put("sec", true);
             a.put(o);
         }
         return a;
     }
 
     static List<KeyValue> pairs(JSONArray a) {
-        return pairs(a, null);
+        return pairs(a, null, false);
     }
 
     static List<KeyValue> pairs(JSONArray a, SecretCipher cipher) {
+        return pairs(a, cipher, false);
+    }
+
+    static List<KeyValue> pairs(JSONArray a, SecretCipher cipher, boolean protectSensitiveHeaders) {
         List<KeyValue> out = new ArrayList<>();
         if (a == null) return out;
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o != null) {
+                String k = o.optString("k");
                 String f = o.optString("f", "");
-                boolean secret = o.optBoolean("sec", false);
+                boolean secret = o.optBoolean("sec", false)
+                        || (protectSensitiveHeaders && RequestAssembler.isSensitiveHeaderName(k));
                 String val = o.optString("v");
                 if (secret && cipher != null) val = cipher.decrypt(val);
-                out.add(new KeyValue(o.optString("k"), val, o.optBoolean("on", true),
+                out.add(new KeyValue(k, val, o.optBoolean("on", true),
                         f.isEmpty() ? null : f, secret));
             }
         }
@@ -58,7 +70,7 @@ final class JsonMapper {
         }
         return new JSONObject()
                 .put("id", r.id).put("name", r.name).put("method", r.method).put("url", r.url)
-                .put("params", pairs(r.params, cipher)).put("headers", pairs(r.headers, cipher))
+                .put("params", pairs(r.params, cipher)).put("headers", pairs(r.headers, cipher, true))
                 .put("authType", r.authType.name()).put("authA", authA).put("authB", authB)
                 .put("bodyType", r.bodyType.name()).put("body", r.body).put("form", pairs(r.form, cipher))
                 .put("timeoutSec", r.timeoutSec).put("followRedirects", r.followRedirects)
@@ -72,7 +84,7 @@ final class JsonMapper {
         r.method = o.optString("method", "GET");
         r.url = o.optString("url");
         r.params = pairs(o.optJSONArray("params"), cipher);
-        r.headers = pairs(o.optJSONArray("headers"), cipher);
+        r.headers = pairs(o.optJSONArray("headers"), cipher, true);
         r.authType = enumOf(AuthType.class, o.optString("authType"), AuthType.NONE);
         r.authA = o.optString("authA");
         r.authB = o.optString("authB");
@@ -92,7 +104,9 @@ final class JsonMapper {
     static JSONObject collection(RequestCollection c, SecretCipher cipher) throws JSONException {
         JSONArray reqs = new JSONArray();
         for (ApiRequest r : c.requests) reqs.put(request(r, cipher));
-        return new JSONObject().put("id", c.id).put("name", c.name).put("requests", reqs);
+        JSONObject out = new JSONObject().put("id", c.id).put("name", c.name).put("requests", reqs);
+        if (!c.variables.isEmpty()) out.put("variables", pairs(c.variables, cipher));
+        return out;
     }
 
     static RequestCollection collection(JSONObject o, SecretCipher cipher) {
@@ -105,6 +119,7 @@ final class JsonMapper {
                 if (ro != null) c.requests.add(request(ro, cipher));
             }
         }
+        c.variables = pairs(o.optJSONArray("variables"), cipher);
         return c;
     }
 

@@ -17,124 +17,194 @@ import java.util.Set;
 
 /** Turns a pasted cURL command into an editable request. Unknown flags are ignored. */
 public final class CurlParser {
+    public static final class ParseResult {
+        public final ApiRequest request;
+        public final List<String> warnings;
+
+        ParseResult(ApiRequest request, List<String> warnings) {
+            this.request = request;
+            this.warnings = warnings;
+        }
+    }
+
     private static final Set<String> WITH_VALUE = new HashSet<>(Arrays.asList(
             "-X", "--request", "-H", "--header", "-d", "--data", "--data-raw", "--data-binary",
-            "--data-ascii", "--data-urlencode", "-F", "--form", "-u", "--user", "-A", "--user-agent",
-            "-e", "--referer", "-b", "--cookie", "-o", "--output", "-m", "--max-time",
-            "--connect-timeout", "--url", "--retry", "-x", "--proxy", "-w", "--write-out",
-            "-T", "--upload-file", "--cacert", "--cert", "--key"));
-    private static final String SHORT_WITH_VALUE = "XHduFAebomT";
+            "--data-ascii", "--data-urlencode", "--json", "-F", "--form", "-u", "--user",
+            "-U", "--proxy-user", "-A", "--user-agent", "-e", "--referer", "-b", "--cookie",
+            "-c", "--cookie-jar", "-o", "--output", "-D", "--dump-header", "-m", "--max-time",
+            "--connect-timeout", "--url", "--retry", "--retry-delay", "--retry-max-time",
+            "--max-redirs", "-x", "--proxy", "--proxy-header", "--proxy-cacert", "--proxy-cert",
+            "--proxy-key", "-w", "--write-out", "-T", "--upload-file", "--cacert", "--capath",
+            "--cert", "--cert-type", "--key", "--key-type", "--pass", "--ciphers", "--tls-max",
+            "--proto", "--proto-redir", "--resolve", "--connect-to", "--interface", "--dns-servers",
+            "--unix-socket", "--abstract-unix-socket", "--trace", "--trace-ascii", "--stderr",
+            "-K", "--config", "--expect100-timeout", "--keepalive-time", "--limit-rate",
+            "--speed-limit", "--speed-time", "-r", "--range", "-z", "--time-cond",
+            "--etag-compare", "--etag-save", "--oauth2-bearer", "--aws-sigv4"));
+    private static final String SHORT_WITH_VALUE = "XHduFAebomTUcDKrz";
+
+    private static final class ParseState {
+        final ApiRequest r = new ApiRequest();
+        final List<KeyValue> parts = new ArrayList<>();
+        final List<String> warnings = new ArrayList<>();
+        String method;
+        String url;
+        String contentType;
+        boolean head;
+        boolean getMode;
+        StringBuilder data;
+    }
 
     public ApiRequest parse(String command) {
+        return parseDetailed(command).request;
+    }
+
+    public ParseResult parseDetailed(String command) {
         List<String> tokens = tokenize(command);
         if (tokens.isEmpty()) throw new IllegalArgumentException("Command is empty");
 
-        ApiRequest r = new ApiRequest();
-        String method = null;
-        String url = null;
-        String contentType = null;
-        boolean head = false;
-        boolean getMode = false;
-        StringBuilder data = null;
-        List<KeyValue> parts = new ArrayList<>();
-
+        ParseState s = new ParseState();
         Iterator<String> it = tokens.iterator();
         String first = tokens.get(0);
         if (first.equals("curl")) it.next();
         while (it.hasNext()) {
             String a = it.next();
             if (!a.startsWith("-") || a.equals("-")) {
-                if (url == null) url = a;
+                if (s.url == null) s.url = a;
                 continue;
             }
-            String opt = a;
-            String val = null;
+            if (a.equals("--")) {
+                if (it.hasNext() && s.url == null) s.url = it.next();
+                continue;
+            }
             if (a.startsWith("--")) {
+                String opt = a;
+                String val = null;
                 int eq = a.indexOf('=');
                 if (eq > 0) {
                     opt = a.substring(0, eq);
                     val = a.substring(eq + 1);
                 }
-            } else if (a.length() > 2 && SHORT_WITH_VALUE.indexOf(a.charAt(1)) >= 0) {
-                opt = a.substring(0, 2);
-                val = a.substring(2);
-            } else if (a.length() > 2) {
-                for (char c : a.substring(1).toCharArray()) {
-                    if (c == 'I') head = true;
-                    if (c == 'G') getMode = true;
-                }
-                continue;
-            }
-            if (WITH_VALUE.contains(opt) && val == null) val = it.hasNext() ? it.next() : "";
-
-            switch (opt) {
-                case "-X": case "--request": method = val.toUpperCase(); break;
-                case "--url": url = val; break;
-                case "-I": case "--head": head = true; break;
-                case "-G": case "--get": getMode = true; break;
-                case "-m": case "--max-time":
-                    try {
-                        r.timeoutSec = Math.max(1, (int) Math.ceil(Double.parseDouble(val)));
-                    } catch (NumberFormatException ignored) {
-                        // keep default
+                if (WITH_VALUE.contains(opt) && val == null) val = it.hasNext() ? it.next() : "";
+                applyOption(s, opt, val);
+            } else {
+                for (int i = 1; i < a.length(); i++) {
+                    char c = a.charAt(i);
+                    String opt = "-" + c;
+                    if (SHORT_WITH_VALUE.indexOf(c) >= 0) {
+                        String val = i + 1 < a.length() ? a.substring(i + 1) : (it.hasNext() ? it.next() : "");
+                        applyOption(s, opt, val);
+                        break;
                     }
-                    break;
-                case "-d": case "--data": case "--data-raw": case "--data-binary": case "--data-ascii":
-                    data = append(data, val);
-                    break;
-                case "--data-urlencode": {
-                    int eq = val.indexOf('=');
-                    String enc = eq >= 0 ? val.substring(0, eq + 1) + urlEncode(val.substring(eq + 1)) : urlEncode(val);
-                    data = append(data, enc);
-                    break;
+                    applyOption(s, opt, null);
                 }
-                case "-F": case "--form": {
-                    int eq = val.indexOf('=');
-                    if (eq > 0) parts.add(new KeyValue(val.substring(0, eq), val.substring(eq + 1), true));
-                    break;
-                }
-                case "-u": case "--user": {
-                    int c = val.indexOf(':');
-                    r.authType = AuthType.BASIC;
-                    r.authA = c >= 0 ? val.substring(0, c) : val;
-                    r.authB = c >= 0 ? val.substring(c + 1) : "";
-                    break;
-                }
-                case "-A": case "--user-agent": r.headers.add(new KeyValue("User-Agent", val, true)); break;
-                case "-e": case "--referer": r.headers.add(new KeyValue("Referer", val, true)); break;
-                case "-b": case "--cookie": r.headers.add(new KeyValue("Cookie", val, true)); break;
-                case "-H": case "--header": {
-                    int c = val.indexOf(':');
-                    if (c <= 0) break;
-                    String name = val.substring(0, c).trim();
-                    String value = val.substring(c + 1).trim();
-                    if (name.equalsIgnoreCase("Content-Type")) contentType = value;
-                    if (!absorbAuth(r, name, value)) r.headers.add(new KeyValue(name, value, true));
-                    break;
-                }
-                default:
-                    break;
             }
         }
-        if (url == null || url.trim().isEmpty()) throw new IllegalArgumentException("No URL found in command");
-        url = url.trim();
+        if (s.url == null || s.url.trim().isEmpty()) throw new IllegalArgumentException("No URL found in command");
+        String url = s.url.trim();
 
-        String body = data == null ? null : data.toString();
-        if (getMode && body != null) {
-            url += (url.contains("?") ? "&" : "?") + body;
+        String body = s.data == null ? null : s.data.toString();
+        if (s.getMode && body != null) {
+            int hash = url.indexOf('#');
+            String base = hash >= 0 ? url.substring(0, hash) : url;
+            String fragment = hash >= 0 ? url.substring(hash) : "";
+            url = base + (base.contains("?") ? "&" : "?") + body + fragment;
             body = null;
         }
-        r.url = url;
-        r.method = head ? "HEAD" : method != null ? method : (body != null || !parts.isEmpty() ? "POST" : "GET");
+        s.r.url = url;
+        s.r.method = s.head ? "HEAD" : s.method != null ? s.method : (body != null || !s.parts.isEmpty() ? "POST" : "GET");
 
-        if (!parts.isEmpty()) {
-            r.bodyType = BodyType.MULTIPART;
-            r.form = parts;
+        if (!s.parts.isEmpty()) {
+            s.r.bodyType = BodyType.MULTIPART;
+            s.r.form = s.parts;
         } else if (body != null) {
-            applyBody(r, body, contentType);
+            applyBody(s.r, body, s.contentType);
         }
-        dropRedundantContentType(r);
-        return r;
+        dropRedundantContentType(s.r);
+        return new ParseResult(s.r, s.warnings);
+    }
+
+    private static void applyOption(ParseState s, String opt, String val) {
+        String v = val == null ? "" : val;
+        switch (opt) {
+            case "-X": case "--request": s.method = v.toUpperCase(); break;
+            case "--url": s.url = v; break;
+            case "-I": case "--head": s.head = true; break;
+            case "-G": case "--get": s.getMode = true; break;
+            case "-m": case "--max-time":
+                try {
+                    s.r.timeoutSec = Math.max(1, (int) Math.ceil(Double.parseDouble(v)));
+                } catch (NumberFormatException ignored) {
+                    // keep default
+                }
+                break;
+            case "--json":
+                s.contentType = "application/json";
+                s.data = append(s.data, v);
+                if (v.startsWith("@") && v.length() > 1) {
+                    s.warnings.add("JSON file \"" + v + "\" cannot be read automatically on Android; paste file contents into Body.");
+                }
+                break;
+            case "-d": case "--data": case "--data-binary": case "--data-ascii":
+                if (v.startsWith("@") && v.length() > 1 && !v.equals("@-")) {
+                    s.warnings.add("Body file \"" + v + "\" cannot be read automatically on Android; paste file contents into Body.");
+                }
+                s.data = append(s.data, v);
+                break;
+            case "--data-raw":
+                s.data = append(s.data, v);
+                break;
+            case "--data-urlencode": {
+                int eq = v.indexOf('=');
+                String enc = eq >= 0 ? v.substring(0, eq + 1) + urlEncode(v.substring(eq + 1)) : urlEncode(v);
+                s.data = append(s.data, enc);
+                break;
+            }
+            case "-F": case "--form": {
+                int eq = v.indexOf('=');
+                if (eq <= 0) break;
+                String key = v.substring(0, eq);
+                String rawVal = v.substring(eq + 1);
+                if (rawVal.startsWith("@") && rawVal.length() > 1) {
+                    String path = rawVal.substring(1);
+                    int semi = path.indexOf(';');
+                    String label = semi >= 0 ? path.substring(0, semi) : path;
+                    s.parts.add(new KeyValue(key, label, false, null));
+                    s.warnings.add("Multipart file \"" + key + "\" (" + rawVal + ") cannot be read automatically; attach it manually via File.");
+                } else {
+                    s.parts.add(new KeyValue(key, rawVal, true));
+                }
+                break;
+            }
+            case "-u": case "--user": {
+                int c = v.indexOf(':');
+                s.r.authType = AuthType.BASIC;
+                s.r.authA = c >= 0 ? v.substring(0, c) : v;
+                s.r.authB = c >= 0 ? v.substring(c + 1) : "";
+                break;
+            }
+            case "--oauth2-bearer":
+                s.r.authType = AuthType.BEARER;
+                s.r.authA = v;
+                break;
+            case "-A": case "--user-agent": s.r.headers.add(new KeyValue("User-Agent", v, true)); break;
+            case "-e": case "--referer": s.r.headers.add(new KeyValue("Referer", v, true)); break;
+            case "-b": case "--cookie": s.r.headers.add(new KeyValue("Cookie", v, true, null, true)); break;
+            case "-H": case "--header": {
+                int c = v.indexOf(':');
+                if (c <= 0) break;
+                String name = v.substring(0, c).trim();
+                String value = v.substring(c + 1).trim();
+                if (name.equalsIgnoreCase("Content-Type")) s.contentType = value;
+                if (!absorbAuth(s.r, name, value)) {
+                    boolean secret = RequestAssembler.isSensitiveHeaderName(name);
+                    s.r.headers.add(new KeyValue(name, value, true, null, secret));
+                }
+                break;
+            }
+            default:
+                break;
+        }
     }
 
     private static void applyBody(ApiRequest r, String body, String contentType) {

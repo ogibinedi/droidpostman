@@ -113,6 +113,61 @@ public final class DomainTest {
         ApiRequest noAuth = pubHttp.copy();
         noAuth.authType = AuthType.NONE;
         ok(!RequestAssembler.isInsecureAuth(noAuth), "allow unauthenticated public http");
+
+        // Spoofed local prefixes must still warn
+        for (String spoof : new String[]{
+                "http://10.evil.com/api",
+                "http://localhost.evil.com/api",
+                "http://127.evil.com/api",
+                "http://192.168.evil.com/api",
+                "http://172.32.0.1/api"}) {
+            ApiRequest r = pubHttp.copy();
+            r.url = spoof;
+            ok(RequestAssembler.isInsecureAuth(r), "warn spoofed local host " + spoof);
+        }
+
+        // Real local IPv4/IPv6 allowed
+        for (String local : new String[]{
+                "http://127.0.0.1:8080/api",
+                "http://10.0.0.5/api",
+                "http://172.16.0.1/api",
+                "http://[::1]:3000/api"}) {
+            ApiRequest r = pubHttp.copy();
+            r.url = local;
+            ok(!RequestAssembler.isInsecureAuth(r), "allow real local host " + local);
+        }
+
+        // Manual Authorization header over non-local HTTP warns too
+        ApiRequest manualAuth = new ApiRequest();
+        manualAuth.url = "http://api.example.com/v1";
+        manualAuth.headers.add(new KeyValue("Authorization", "Bearer tok", true));
+        ok(RequestAssembler.isInsecureAuth(manualAuth), "warn manual Authorization header over http");
+
+        // Fragment preserved after query params, and spoofed host defaults to https
+        ApiRequest frag = new ApiRequest();
+        frag.url = "https://example.com/p#top";
+        frag.params.add(new KeyValue("q", "1", true));
+        eq(new RequestAssembler().assemble(frag).url, "https://example.com/p?q=1#top", "query before fragment");
+
+        ApiRequest fragWithQ = new ApiRequest();
+        fragWithQ.url = "https://example.com/p?a=1#top";
+        fragWithQ.params.add(new KeyValue("q", "2", true));
+        eq(new RequestAssembler().assemble(fragWithQ).url, "https://example.com/p?a=1&q=2#top", "append query before fragment");
+
+        ApiRequest spoofDefault = new ApiRequest();
+        spoofDefault.url = "10.evil.com/api";
+        eq(new RequestAssembler().assemble(spoofDefault).url, "https://10.evil.com/api", "spoofed local defaults to https");
+
+        // Sensitive headers tracked for redirect stripping
+        ApiRequest apiKeyReq = new ApiRequest();
+        apiKeyReq.url = "https://api.example.com/x";
+        apiKeyReq.authType = AuthType.API_KEY;
+        apiKeyReq.authA = "X-Custom-Key";
+        apiKeyReq.authB = "k123";
+        apiKeyReq.headers.add(new KeyValue("Cookie", "a=1", true));
+        PreparedRequest apiKeyPrep = new RequestAssembler().assemble(apiKeyReq);
+        ok(apiKeyPrep.sensitiveHeaders.contains("x-custom-key"), "api key marked sensitive");
+        ok(apiKeyPrep.sensitiveHeaders.contains("cookie"), "cookie header marked sensitive");
     }
 
     private static void testCurlRoundTrip() {
@@ -140,6 +195,29 @@ public final class DomainTest {
         ApiRequest multiParsed = parser.parse("curl -F 'k=v' -F 'f=@pic.png' https://api.test/up");
         eq(multiParsed.bodyType, BodyType.MULTIPART, "curl multipart");
         eq(multiParsed.form.size(), 2, "curl multipart size");
+        ok(!multiParsed.form.get(1).enabled, "curl @file disabled placeholder");
+
+        // Bundled short flags (-sX, -sSLXPUT)
+        ApiRequest bundled = parser.parse("curl -sX POST https://api.example.com/items");
+        eq(bundled.method, "POST", "curl -sX method");
+        eq(bundled.url, "https://api.example.com/items", "curl -sX url");
+
+        ApiRequest bundledInline = parser.parse("curl -sSLXPUT https://api.example.com/items/1");
+        eq(bundledInline.method, "PUT", "curl -sSLXPUT method");
+        eq(bundledInline.url, "https://api.example.com/items/1", "curl -sSLXPUT url");
+
+        // Options with values (--resolve) must not consume URL slot
+        ApiRequest resolveParsed = parser.parse("curl --resolve example.com:443:1.2.3.4 https://example.com/ok");
+        eq(resolveParsed.method, "GET", "curl --resolve method");
+        eq(resolveParsed.url, "https://example.com/ok", "curl --resolve url");
+
+        // @file warnings
+        CurlParser.ParseResult dataFile = parser.parseDetailed("curl -d @body.json https://api.test/post");
+        ok(!dataFile.warnings.isEmpty(), "curl -d @file warns");
+        CurlParser.ParseResult formFile = parser.parseDetailed("curl -F file=@photo.png https://api.test/up");
+        ok(!formFile.warnings.isEmpty(), "curl -F @file warns");
+        CurlParser.ParseResult rawAt = parser.parseDetailed("curl --data-raw @literal https://api.test/post");
+        ok(rawAt.warnings.isEmpty(), "curl --data-raw @literal does not warn");
 
         String built = new CurlBuilder().build(new RequestAssembler().assemble(parsed));
         ok(built.contains("curl -X POST") && built.contains("Bearer mytok") && built.contains("--data-raw"), "curl builder");
@@ -185,7 +263,18 @@ public final class DomainTest {
         ApiResponse json = new ApiResponse();
         json.headers.add(new KeyValue("Content-Type", "application/json", true));
         json.body = "{\"ok\":true}";
-        ok(!json.isImage() && !json.isHtml(), "json is neither image nor html");
+        json.rawBytes = json.body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ok(!json.isImage() && !json.isHtml() && !json.isBinary(), "json is text");
+
+        ApiResponse pdf = new ApiResponse();
+        pdf.headers.add(new KeyValue("Content-Type", "application/pdf", true));
+        pdf.rawBytes = new byte[]{'%', 'P', 'D', 'F'};
+        ok(pdf.isBinary() && !pdf.isImage(), "pdf detected as binary");
+
+        ApiResponse problemJson = new ApiResponse();
+        problemJson.headers.add(new KeyValue("Content-Type", "application/problem+json; charset=utf-8", true));
+        problemJson.rawBytes = new byte[]{'{', '}'};
+        ok(!problemJson.isBinary(), "+json treated as text");
     }
 
     private static void testVersionComparator() {

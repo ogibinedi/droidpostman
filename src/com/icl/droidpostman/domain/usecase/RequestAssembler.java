@@ -1,26 +1,30 @@
 package com.icl.droidpostman.domain.usecase;
 
 import com.icl.droidpostman.domain.model.ApiRequest;
+import com.icl.droidpostman.domain.model.AuthType;
 import com.icl.droidpostman.domain.model.KeyValue;
 import com.icl.droidpostman.domain.model.PreparedRequest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Locale;
+import java.util.Set;
 
 /** Turns an editable request into the final wire-level request. */
 public final class RequestAssembler {
-    private static final Pattern LOCAL = Pattern.compile(
-            "^(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|0\\.0\\.0\\.0).*");
-
     public PreparedRequest assemble(ApiRequest r) {
         List<KeyValue> headers = new ArrayList<>();
+        Set<String> sensitive = new HashSet<>();
         for (KeyValue kv : r.headers) {
-            if (kv.isActive()) headers.add(new KeyValue(kv.key.trim(), kv.value, true));
+            if (!kv.isActive()) continue;
+            String name = kv.key.trim();
+            headers.add(new KeyValue(name, kv.value, true, null, kv.secret));
+            if (kv.secret || isSensitiveHeaderName(name)) sensitive.add(name.toLowerCase(Locale.US));
         }
-        addAuth(r, headers);
+        addAuth(r, headers, sensitive);
 
         String body = null;
         List<KeyValue> multipart = null;
@@ -48,17 +52,54 @@ public final class RequestAssembler {
             }
         }
         int timeoutMs = Math.max(1, r.timeoutSec) * 1000;
-        return new PreparedRequest(r.method, buildUrl(r), headers, body, multipart, timeoutMs, r.followRedirects);
+        return new PreparedRequest(r.method, buildUrl(r), headers, body, multipart, timeoutMs, r.followRedirects, sensitive);
+    }
+
+    public static boolean isSensitiveHeaderName(String name) {
+        if (name == null) return false;
+        String lower = name.trim().toLowerCase(Locale.US);
+        return lower.equals("authorization")
+                || lower.equals("proxy-authorization")
+                || lower.equals("cookie");
     }
 
     /** True when auth credentials would be sent over unencrypted HTTP to a non-local host. */
     public static boolean isInsecureAuth(ApiRequest r) {
-        if (r.authType == com.icl.droidpostman.domain.model.AuthType.NONE) return false;
+        boolean hasAuth = r.authType != AuthType.NONE;
+        if (!hasAuth) {
+            for (KeyValue h : r.headers) {
+                if (h.isActive()) {
+                    String lower = h.key.trim().toLowerCase(Locale.US);
+                    if (lower.equals("authorization") || lower.equals("proxy-authorization")) {
+                        hasAuth = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!hasAuth) return false;
         String url = r.url == null ? "" : r.url.trim();
         if (url.isEmpty()) return false;
         String built = buildUrl(r);
         if (!built.regionMatches(true, 0, "http://", 0, 7)) return false;
-        String rest = built.substring(7);
+        return !isLocalHost(extractHost(built));
+    }
+
+    static boolean isLocalHost(String hostPort) {
+        String host = stripPortAndBrackets(hostPort).toLowerCase(Locale.US);
+        if (host.isEmpty()) return false;
+        if (host.equals("localhost") || host.equals("0.0.0.0") || host.equals("::1")) return true;
+        int[] octets = parseIpv4(host);
+        if (octets == null) return false;
+        return octets[0] == 127
+                || octets[0] == 10
+                || (octets[0] == 192 && octets[1] == 168)
+                || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31);
+    }
+
+    private static String extractHost(String url) {
+        int schemeEnd = url.indexOf("://");
+        String rest = schemeEnd >= 0 ? url.substring(schemeEnd + 3) : url;
         int end = rest.length();
         for (int i = 0; i < rest.length(); i++) {
             char c = rest.charAt(i);
@@ -67,8 +108,41 @@ public final class RequestAssembler {
                 break;
             }
         }
-        String hostPort = rest.substring(0, end).toLowerCase();
-        return !LOCAL.matcher(hostPort).matches();
+        String authority = rest.substring(0, end);
+        int at = authority.lastIndexOf('@');
+        return at >= 0 ? authority.substring(at + 1) : authority;
+    }
+
+    private static String stripPortAndBrackets(String hostPort) {
+        if (hostPort == null) return "";
+        String s = hostPort.trim();
+        if (s.startsWith("[")) {
+            int close = s.indexOf(']');
+            return close > 0 ? s.substring(1, close) : s;
+        }
+        int colon = s.indexOf(':');
+        if (colon >= 0 && s.indexOf(':', colon + 1) < 0) {
+            return s.substring(0, colon);
+        }
+        return s;
+    }
+
+    private static int[] parseIpv4(String host) {
+        String[] parts = host.split("\\.", -1);
+        if (parts.length != 4) return null;
+        int[] out = new int[4];
+        for (int i = 0; i < 4; i++) {
+            if (parts[i].isEmpty() || parts[i].length() > 3) return null;
+            int val = 0;
+            for (int j = 0; j < parts[i].length(); j++) {
+                char c = parts[i].charAt(j);
+                if (c < '0' || c > '9') return null;
+                val = val * 10 + (c - '0');
+            }
+            if (val > 255) return null;
+            out[i] = val;
+        }
+        return out;
     }
 
     private static String encodeForm(List<KeyValue> fields) {
@@ -84,7 +158,7 @@ public final class RequestAssembler {
     static String buildUrl(ApiRequest r) {
         String url = r.url.trim();
         if (!url.matches("(?i)^[a-z][a-z0-9+.-]*://.*")) {
-            url = (LOCAL.matcher(url).matches() ? "http://" : "https://") + url;
+            url = (isLocalHost(extractHost(url)) ? "http://" : "https://") + url;
         }
         StringBuilder q = new StringBuilder();
         for (KeyValue kv : r.params) {
@@ -93,22 +167,34 @@ public final class RequestAssembler {
             q.append(enc(kv.key.trim())).append('=').append(enc(kv.value));
         }
         if (q.length() == 0) return url;
-        String sep = !url.contains("?") ? "?" : (url.endsWith("?") || url.endsWith("&") ? "" : "&");
-        return url + sep + q;
+        int hash = url.indexOf('#');
+        String base = hash >= 0 ? url.substring(0, hash) : url;
+        String fragment = hash >= 0 ? url.substring(hash) : "";
+        String sep = !base.contains("?") ? "?" : (base.endsWith("?") || base.endsWith("&") ? "" : "&");
+        return base + sep + q + fragment;
     }
 
-    private static void addAuth(ApiRequest r, List<KeyValue> headers) {
+    private static void addAuth(ApiRequest r, List<KeyValue> headers, Set<String> sensitive) {
         switch (r.authType) {
             case BEARER:
-                if (!r.authA.isEmpty()) headers.add(new KeyValue("Authorization", "Bearer " + r.authA, true));
+                if (!r.authA.isEmpty()) {
+                    headers.add(new KeyValue("Authorization", "Bearer " + r.authA, true));
+                    sensitive.add("authorization");
+                }
                 break;
-            case BASIC:
+            case BASIC: {
                 String raw = r.authA + ":" + r.authB;
                 String enc = Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
                 headers.add(new KeyValue("Authorization", "Basic " + enc, true));
+                sensitive.add("authorization");
                 break;
+            }
             case API_KEY:
-                if (!r.authA.trim().isEmpty()) headers.add(new KeyValue(r.authA.trim(), r.authB, true));
+                if (!r.authA.trim().isEmpty()) {
+                    String name = r.authA.trim();
+                    headers.add(new KeyValue(name, r.authB, true));
+                    sensitive.add(name.toLowerCase(Locale.US));
+                }
                 break;
             default:
                 break;

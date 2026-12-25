@@ -6,6 +6,7 @@ import com.icl.droidpostman.domain.model.AuthType;
 import com.icl.droidpostman.domain.model.BodyType;
 import com.icl.droidpostman.domain.model.KeyValue;
 import com.icl.droidpostman.domain.model.RequestCollection;
+import com.icl.droidpostman.domain.usecase.RequestAssembler;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,7 @@ public final class PostmanCollectionCodec implements CollectionCodec {
     private static final String SCHEMA =
             "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
 
-    @Override public String encode(RequestCollection col) {
+    @Override public String encode(RequestCollection col, boolean includeSecrets) {
         try {
             JSONObject info = new JSONObject()
                     .put("_postman_id", col.id)
@@ -27,9 +28,13 @@ public final class PostmanCollectionCodec implements CollectionCodec {
                     .put("schema", SCHEMA);
             JSONArray items = new JSONArray();
             for (ApiRequest r : col.requests) {
-                items.put(encodeItem(r));
+                items.put(encodeItem(r, includeSecrets));
             }
-            return new JSONObject().put("info", info).put("item", items).toString(2);
+            JSONObject root = new JSONObject().put("info", info).put("item", items);
+            if (!col.variables.isEmpty()) {
+                root.put("variable", encodeVariables(col.variables, includeSecrets));
+            }
+            return root.toString(2);
         } catch (JSONException e) {
             throw new IllegalStateException("Cannot encode Postman collection", e);
         }
@@ -45,38 +50,43 @@ public final class PostmanCollectionCodec implements CollectionCodec {
             RequestCollection col = new RequestCollection(name);
             JSONArray items = root.optJSONArray("item");
             if (items == null) throw new IOException("Not a Postman collection (missing \"item\" array)");
-            readItems(items, "", col.requests);
+            JSONObject rootAuth = resolveAuth(root.optJSONObject("auth"), null);
+            readItems(items, "", rootAuth, col.requests);
+            col.variables = decodeVariables(root.optJSONArray("variable"));
             return col;
         } catch (JSONException e) {
             throw new IOException("Invalid JSON: " + e.getMessage(), e);
         }
     }
 
-    private static JSONObject encodeItem(ApiRequest r) throws JSONException {
+    private static JSONObject encodeItem(ApiRequest r, boolean includeSecrets) throws JSONException {
         JSONObject req = new JSONObject()
                 .put("method", r.method)
-                .put("header", encodePairs(r.headers))
-                .put("url", encodeUrl(r));
-        JSONObject auth = encodeAuth(r);
+                .put("header", encodePairs(r.headers, includeSecrets, true))
+                .put("url", encodeUrl(r, includeSecrets));
+        JSONObject auth = encodeAuth(r, includeSecrets);
         if (auth != null) req.put("auth", auth);
-        JSONObject body = encodeBody(r);
+        JSONObject body = encodeBody(r, includeSecrets);
         if (body != null) req.put("body", body);
         return new JSONObject().put("name", r.displayName()).put("request", req);
     }
 
-    private static JSONObject encodeUrl(ApiRequest r) throws JSONException {
+    private static JSONObject encodeUrl(ApiRequest r, boolean includeSecrets) throws JSONException {
         String raw = r.url;
         JSONObject url = new JSONObject().put("raw", raw);
-        if (!r.params.isEmpty()) url.put("query", encodePairs(r.params));
+        if (!r.params.isEmpty()) url.put("query", encodePairs(r.params, includeSecrets, false));
         return url;
     }
 
-    private static JSONArray encodePairs(List<KeyValue> list) throws JSONException {
+    private static JSONArray encodePairs(List<KeyValue> list, boolean includeSecrets, boolean isHeaders)
+            throws JSONException {
         JSONArray arr = new JSONArray();
         for (KeyValue kv : list) {
+            boolean mask = !includeSecrets
+                    && (kv.secret || (isHeaders && RequestAssembler.isSensitiveHeaderName(kv.key)));
             JSONObject o = new JSONObject()
                     .put("key", kv.key)
-                    .put("value", kv.value)
+                    .put("value", mask ? "" : kv.value)
                     .put("type", kv.isFile() ? "file" : "text");
             if (!kv.enabled) o.put("disabled", true);
             arr.put(o);
@@ -84,21 +94,51 @@ public final class PostmanCollectionCodec implements CollectionCodec {
         return arr;
     }
 
-    private static JSONObject encodeAuth(ApiRequest r) throws JSONException {
+    private static JSONArray encodeVariables(List<KeyValue> vars, boolean includeSecrets) throws JSONException {
+        JSONArray arr = new JSONArray();
+        for (KeyValue kv : vars) {
+            boolean mask = !includeSecrets && kv.secret;
+            JSONObject o = new JSONObject()
+                    .put("key", kv.key)
+                    .put("value", mask ? "" : kv.value)
+                    .put("type", kv.secret ? "secret" : "string");
+            if (!kv.enabled) o.put("disabled", true);
+            arr.put(o);
+        }
+        return arr;
+    }
+
+    private static List<KeyValue> decodeVariables(JSONArray arr) {
+        List<KeyValue> out = new ArrayList<>();
+        if (arr == null) return out;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            String k = o.optString("key", "").trim();
+            if (k.isEmpty()) continue;
+            String v = o.optString("value", "");
+            boolean enabled = !o.optBoolean("disabled", false);
+            boolean secret = "secret".equalsIgnoreCase(o.optString("type"));
+            out.add(new KeyValue(k, v, enabled, null, secret));
+        }
+        return out;
+    }
+
+    private static JSONObject encodeAuth(ApiRequest r, boolean includeSecrets) throws JSONException {
         switch (r.authType) {
             case BEARER:
                 return new JSONObject().put("type", "bearer")
-                        .put("bearer", new JSONArray().put(kvObj("token", r.authA)));
+                        .put("bearer", new JSONArray().put(kvObj("token", includeSecrets ? r.authA : "")));
             case BASIC:
                 return new JSONObject().put("type", "basic")
                         .put("basic", new JSONArray()
                                 .put(kvObj("username", r.authA))
-                                .put(kvObj("password", r.authB)));
+                                .put(kvObj("password", includeSecrets ? r.authB : "")));
             case API_KEY:
                 return new JSONObject().put("type", "apikey")
                         .put("apikey", new JSONArray()
                                 .put(kvObj("key", r.authA))
-                                .put(kvObj("value", r.authB)));
+                                .put(kvObj("value", includeSecrets ? r.authB : "")));
             default:
                 return null;
         }
@@ -108,7 +148,7 @@ public final class PostmanCollectionCodec implements CollectionCodec {
         return new JSONObject().put("key", key).put("value", value).put("type", "string");
     }
 
-    private static JSONObject encodeBody(ApiRequest r) throws JSONException {
+    private static JSONObject encodeBody(ApiRequest r, boolean includeSecrets) throws JSONException {
         switch (r.bodyType) {
             case JSON:
                 return new JSONObject().put("mode", "raw").put("raw", r.body)
@@ -116,15 +156,23 @@ public final class PostmanCollectionCodec implements CollectionCodec {
             case TEXT:
                 return new JSONObject().put("mode", "raw").put("raw", r.body);
             case FORM:
-                return new JSONObject().put("mode", "urlencoded").put("urlencoded", encodePairs(r.form));
+                return new JSONObject().put("mode", "urlencoded").put("urlencoded", encodePairs(r.form, includeSecrets, false));
             case MULTIPART:
-                return new JSONObject().put("mode", "formdata").put("formdata", encodePairs(r.form));
+                return new JSONObject().put("mode", "formdata").put("formdata", encodePairs(r.form, includeSecrets, false));
             default:
                 return null;
         }
     }
 
-    private static void readItems(JSONArray items, String prefix, List<ApiRequest> out) {
+    private static JSONObject resolveAuth(JSONObject own, JSONObject inherited) {
+        if (own == null) return inherited;
+        String type = own.optString("type", "").trim().toLowerCase(java.util.Locale.US);
+        if (type.isEmpty() || "inherit".equals(type)) return inherited;
+        if ("noauth".equals(type)) return null;
+        return own;
+    }
+
+    private static void readItems(JSONArray items, String prefix, JSONObject inheritedAuth, List<ApiRequest> out) {
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
@@ -132,16 +180,17 @@ public final class PostmanCollectionCodec implements CollectionCodec {
             String fullName = prefix.isEmpty() ? itemName : (itemName.isEmpty() ? prefix : prefix + " / " + itemName);
             JSONArray children = item.optJSONArray("item");
             if (children != null) {
-                readItems(children, fullName, out);
+                JSONObject folderAuth = resolveAuth(item.optJSONObject("auth"), inheritedAuth);
+                readItems(children, fullName, folderAuth, out);
                 continue;
             }
             JSONObject reqObj = item.optJSONObject("request");
             if (reqObj == null) continue;
-            out.add(decodeRequest(fullName, reqObj));
+            out.add(decodeRequest(fullName, reqObj, inheritedAuth));
         }
     }
 
-    private static ApiRequest decodeRequest(String name, JSONObject reqObj) {
+    private static ApiRequest decodeRequest(String name, JSONObject reqObj, JSONObject inheritedAuth) {
         ApiRequest r = new ApiRequest();
         r.id = UUID.randomUUID().toString();
         r.name = name;
@@ -153,22 +202,25 @@ public final class PostmanCollectionCodec implements CollectionCodec {
         } else if (urlObj instanceof JSONObject) {
             JSONObject u = (JSONObject) urlObj;
             r.url = u.optString("raw", "");
-            r.params = decodePairs(u.optJSONArray("query"));
+            r.params = decodePairs(u.optJSONArray("query"), false);
             if (!r.params.isEmpty()) r.url = stripQuery(r.url);
         }
 
-        r.headers = decodePairs(reqObj.optJSONArray("header"));
-        decodeAuth(r, reqObj.optJSONObject("auth"));
+        r.headers = decodePairs(reqObj.optJSONArray("header"), true);
+        decodeAuth(r, resolveAuth(reqObj.optJSONObject("auth"), inheritedAuth));
         decodeBody(r, reqObj.optJSONObject("body"));
         return r;
     }
 
     private static String stripQuery(String url) {
-        int q = url.indexOf('?');
-        return q >= 0 ? url.substring(0, q) : url;
+        int hash = url.indexOf('#');
+        String base = hash >= 0 ? url.substring(0, hash) : url;
+        String fragment = hash >= 0 ? url.substring(hash) : "";
+        int q = base.indexOf('?');
+        return (q >= 0 ? base.substring(0, q) : base) + fragment;
     }
 
-    private static List<KeyValue> decodePairs(JSONArray arr) {
+    private static List<KeyValue> decodePairs(JSONArray arr, boolean isHeaders) {
         List<KeyValue> out = new ArrayList<>();
         if (arr == null) return out;
         for (int i = 0; i < arr.length(); i++) {
@@ -177,12 +229,13 @@ public final class PostmanCollectionCodec implements CollectionCodec {
             String k = o.optString("key", "");
             String v = o.optString("value", "");
             boolean on = !o.optBoolean("disabled", false);
+            boolean secret = isHeaders && RequestAssembler.isSensitiveHeaderName(k);
             if ("file".equals(o.optString("type"))) {
                 Object src = o.opt("src");
                 String label = src instanceof String ? (String) src : v;
                 out.add(new KeyValue(k, label, false, null));
             } else {
-                out.add(new KeyValue(k, v, on));
+                out.add(new KeyValue(k, v, on, null, secret));
             }
         }
         return out;
@@ -227,10 +280,10 @@ public final class PostmanCollectionCodec implements CollectionCodec {
             r.bodyType = looksJson ? BodyType.JSON : BodyType.TEXT;
         } else if ("urlencoded".equals(mode)) {
             r.bodyType = BodyType.FORM;
-            r.form = decodePairs(body.optJSONArray("urlencoded"));
+            r.form = decodePairs(body.optJSONArray("urlencoded"), false);
         } else if ("formdata".equals(mode)) {
             r.bodyType = BodyType.MULTIPART;
-            r.form = decodePairs(body.optJSONArray("formdata"));
+            r.form = decodePairs(body.optJSONArray("formdata"), false);
         }
     }
 }

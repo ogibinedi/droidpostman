@@ -21,10 +21,14 @@ public final class SendRequestUseCase {
     }
 
     public ApiResponse execute(ApiRequest request) {
+        return execute(request, null);
+    }
+
+    public ApiResponse execute(ApiRequest request, HttpGateway.Cancellation cancellation) {
         history.add(request);
         ApiRequest resolved = resolver.resolve(request, environments.active());
         if (resolved.url.trim().isEmpty()) return ApiResponse.failure("URL is empty", 0);
         PreparedRequest prepared = assembler.assemble(resolved);
-        return gateway.execute(prepared);
+        return cancellation == null ? gateway.execute(prepared) : gateway.execute(prepared, cancellation);
     }
 }

@@ -8,6 +8,8 @@ public final class RequestCollection {
     public String id = UUID.randomUUID().toString();
     public String name;
     public List<ApiRequest> requests = new ArrayList<>();
+    /** Collection-level variables imported from Postman v2.1. */
+    public List<KeyValue> variables = new ArrayList<>();
 
     public RequestCollection(String name) {
         this.name = name;

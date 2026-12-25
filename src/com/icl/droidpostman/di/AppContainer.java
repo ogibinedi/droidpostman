@@ -11,6 +11,7 @@ import com.icl.droidpostman.data.HttpUrlConnectionGateway;
 import com.icl.droidpostman.data.InMemoryCookieJar;
 import com.icl.droidpostman.data.JsonEnvironmentCodec;
 import com.icl.droidpostman.data.PostmanCollectionCodec;
+import com.icl.droidpostman.data.RequestDraftStore;
 import com.icl.droidpostman.domain.gateway.CollectionCodec;
 import com.icl.droidpostman.domain.gateway.CookieJar;
 import com.icl.droidpostman.domain.gateway.EnvironmentCodec;
@@ -32,6 +33,7 @@ public final class AppContainer {
     public final CollectionRepository collections;
     public final HistoryRepository history;
     public final EnvironmentRepository environments;
+    public final RequestDraftStore drafts;
     public final CollectionCodec codec;
     public final EnvironmentCodec envCodec;
     public final CookieJar cookies;
@@ -48,6 +50,7 @@ public final class AppContainer {
         collections = new FileCollectionRepository(dir, cipher);
         history = new FileHistoryRepository(dir, cipher);
         environments = new FileEnvironmentRepository(context, dir, cipher);
+        drafts = new RequestDraftStore(context, cipher);
         codec = new PostmanCollectionCodec();
         envCodec = new JsonEnvironmentCodec();
         cookies = new InMemoryCookieJar();

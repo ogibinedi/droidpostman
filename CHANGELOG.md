@@ -4,8 +4,30 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
+### Security
+- Redirect lintas origin atau downgrade `https://` ke `http://` di `HttpUrlConnectionGateway` kini menghapus header `Authorization`, `Proxy-Authorization`, `Cookie`, serta header API key/secret (`PreparedRequest.sensitiveHeaders`); redirect `301`/`302`/`303` `POST`→`GET` juga menghapus `Content-Type`/`Content-Length`.
+- Validasi host lokal (`RequestAssembler.isLocalHost`) diperketat ke IPv4/IPv6 valid (`localhost`, `0.0.0.0`, `::1`, `127.0.0.0/8`, `10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`) agar host seperti `http://10.evil.com` dan `http://localhost.evil.com` tetap memicu peringatan HTTP dan default ke `https://`. Peringatan HTTP kini juga aktif untuk header `Authorization`/`Proxy-Authorization` manual.
+- Export collection Postman v2.1 (`CollectionCodec`/`PostmanCollectionCodec`/`CollectionsScreen`) kini menawarkan opsi **exclude secrets** atau **include secrets** lewat file maupun clipboard (menghapus token Bearer, password Basic, value API key, header sensitif, dan field `secret=true`).
+- Tombol toggle secret `Key`/`Txt` (`headers.setSecretsEnabled(true)`) kini diaktifkan di tab `Headers`, dan `JsonMapper` otomatis mengenkripsi header `Authorization`, `Proxy-Authorization`, dan `Cookie` di `history.json`, `collections.json`, dan draft meski tidak ditandai manual.
+
+### Fixed
+- `FileRepository` tidak lagi diam-diam menganggap JSON rusak sebagai kosong lalu menimpanya: file yang gagal di-parse (`JSONException`) di-backup otomatis ke `*.corrupt-<timestamp>.bak`, dan kegagalan baca (`IOException`) memblokir overwrite agar data tidak hilang.
+- Response biner selain gambar (PDF, ZIP, octet-stream, audio, video, font) kini dideteksi lewat `ApiResponse.isBinary()`, melewati decode UTF-8, dan disimpan secara lossless via `picker.saveBytes(...)` dengan ekstensi MIME yang sesuai.
+- Response melebihi batas 5 MB kini ditandai `ApiResponse.truncated=true` (mendeteksi tepat di batas byte lewat peek 1 byte) dan menampilkan peringatan `truncated (>5 MB)` di UI serta saat menyimpan.
+- `CurlParser` kini memproses flag singkat gabungan seperti `-sX POST` / `-sSLXPUT` dengan benar, menambahkan `--resolve` dan opsi curl bernilai umum lainnya ke `WITH_VALUE`, serta menonaktifkan placeholder dan menampilkan dialog peringatan untuk `-F file=@...`, `-d @file`, dan `--json @file`.
+- `RequestAssembler.buildUrl` kini menyisipkan query params sebelum fragment `#...` (mis. `/p?q=1#top`), bukan sesudahnya.
+- `PostmanCollectionCodec` kini mewarisi `auth` level collection dan folder (mendukung `inherit` dan `noauth`), mempertahankan variabel collection (`RequestCollection.variables`), serta menawarkan impor variabel collection sebagai Environment.
+
+### Added
+- Tombol **Cancel** saat request sedang berjalan menggunakan `HttpGateway.Cancellation` yang memanggil `HttpURLConnection.disconnect()` agar koneksi langsung dibatalkan.
+- Persistensi draft request terenkripsi (`RequestDraftStore`) dan penyimpanan tab aktif via `onPause`/`onSaveInstanceState` sehingga draft tidak hilang saat Activity dibuat ulang (misalnya ganti dark mode) atau aplikasi dibuka kembali.
+
 ### Changed
+- Test suite diperluas menjadi **107 assertion** (`81` domain + `26` HTTP gateway).
 - Memperbarui `examples/restapi-lab`: nomor urut tabel `No` (tanpa menampilkan ID database), kolom `sortOrder` dengan tombol naik/turun dan arah urut `asc`/`desc`, fitur multiple delete (`POST /api/tasks/bulk-delete`), serta custom popup konfirmasi Bootstrap 5.
+- Versi dinaikkan ke `0.6.1` (`versionCode=9`) di `version.properties` dan `AndroidManifest.xml`.
 
 ## [0.6.0] - 2026-12-25
 

@@ -13,8 +13,11 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public final class HttpUrlConnectionGateway implements HttpGateway {
@@ -29,21 +32,33 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
     }
 
     @Override public ApiResponse execute(PreparedRequest req) {
+        return execute(req, null);
+    }
+
+    @Override public ApiResponse execute(PreparedRequest req, Cancellation cancellation) {
         long start = System.currentTimeMillis();
         String currentUrl = req.url;
         String method = req.method;
         boolean sendBody = true;
+        List<KeyValue> currentHeaders = new ArrayList<>(req.headers);
 
         for (int hops = 0; hops <= MAX_REDIRECTS; hops++) {
+            if (isCancelled(cancellation)) {
+                return ApiResponse.failure("Request cancelled", System.currentTimeMillis() - start);
+            }
             HttpURLConnection conn = null;
             try {
                 conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                final HttpURLConnection activeConn = conn;
+                if (cancellation != null) {
+                    cancellation.setOnCancel(activeConn::disconnect);
+                }
                 conn.setConnectTimeout(req.timeoutMs);
                 conn.setReadTimeout(req.timeoutMs);
                 conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod(method);
                 boolean hasCookieHeader = false;
-                for (KeyValue h : req.headers) {
+                for (KeyValue h : currentHeaders) {
                     if (h.key.equalsIgnoreCase("Cookie")) hasCookieHeader = true;
                     conn.setRequestProperty(h.key, h.value);
                 }
@@ -63,6 +78,10 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
                     }
                 }
 
+                if (isCancelled(cancellation)) {
+                    return ApiResponse.failure("Request cancelled", System.currentTimeMillis() - start);
+                }
+
                 int code = conn.getResponseCode();
                 Map<String, List<String>> respHeaders = conn.getHeaderFields();
                 if (cookies != null) {
@@ -78,10 +97,16 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
                         return ApiResponse.failure("Too many redirects (>" + MAX_REDIRECTS + ")",
                                 System.currentTimeMillis() - start);
                     }
-                    currentUrl = new URL(new URL(currentUrl), location).toString();
+                    URL prev = new URL(currentUrl);
+                    URL next = new URL(prev, location);
+                    if (!sameOrigin(prev, next) || isSchemeDowngrade(prev, next)) {
+                        stripSensitiveHeaders(currentHeaders, req.sensitiveHeaders);
+                    }
+                    currentUrl = next.toString();
                     if (code == 303 || ((code == 301 || code == 302) && method.equals("POST"))) {
                         method = "GET";
                         sendBody = false;
+                        stripBodyHeaders(currentHeaders);
                     }
                     conn.disconnect();
                     continue;
@@ -95,22 +120,71 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
                     res.headers.add(new KeyValue(e.getKey(), joinValues(e.getValue()), true));
                 }
                 InputStream in = res.code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-                byte[] bytes = in == null ? new byte[0] : readLimited(in);
-                res.size = bytes.length;
+                ReadResult read = in == null ? new ReadResult(new byte[0], false) : readLimited(in, cancellation);
+                if (isCancelled(cancellation)) {
+                    return ApiResponse.failure("Request cancelled", System.currentTimeMillis() - start);
+                }
+                res.size = read.bytes.length;
                 res.url = currentUrl;
-                res.rawBytes = bytes;
-                res.body = res.isImage() ? "" : new String(bytes, StandardCharsets.UTF_8);
+                res.rawBytes = read.bytes;
+                res.truncated = read.truncated;
+                res.body = (res.isImage() || res.isBinary()) ? "" : new String(read.bytes, StandardCharsets.UTF_8);
                 res.timeMs = System.currentTimeMillis() - start;
                 return res;
             } catch (Exception e) {
+                if (isCancelled(cancellation)) {
+                    return ApiResponse.failure("Request cancelled", System.currentTimeMillis() - start);
+                }
                 String msg = e.getMessage();
                 String text = e.getClass().getSimpleName() + (msg == null ? "" : ": " + msg);
                 return ApiResponse.failure(text, System.currentTimeMillis() - start);
             } finally {
+                if (cancellation != null) cancellation.setOnCancel(null);
                 if (conn != null) conn.disconnect();
             }
         }
         return ApiResponse.failure("Redirect loop detected", System.currentTimeMillis() - start);
+    }
+
+    private static boolean isCancelled(Cancellation cancellation) {
+        return cancellation != null && cancellation.isCancelled();
+    }
+
+    private static boolean sameOrigin(URL a, URL b) {
+        return a.getProtocol().equalsIgnoreCase(b.getProtocol())
+                && a.getHost().equalsIgnoreCase(b.getHost())
+                && effectivePort(a) == effectivePort(b);
+    }
+
+    private static boolean isSchemeDowngrade(URL from, URL to) {
+        return from.getProtocol().equalsIgnoreCase("https")
+                && to.getProtocol().equalsIgnoreCase("http");
+    }
+
+    private static int effectivePort(URL u) {
+        int port = u.getPort();
+        return port >= 0 ? port : u.getDefaultPort();
+    }
+
+    private static void stripSensitiveHeaders(List<KeyValue> headers, Set<String> extraSensitive) {
+        headers.removeIf(h -> {
+            String lower = h.key.trim().toLowerCase(Locale.US);
+            return lower.equals("authorization")
+                    || lower.equals("proxy-authorization")
+                    || lower.equals("cookie")
+                    || h.secret
+                    || (extraSensitive != null && extraSensitive.contains(lower));
+        });
+    }
+
+    private static void stripBodyHeaders(List<KeyValue> headers) {
+        headers.removeIf(h -> {
+            String lower = h.key.trim().toLowerCase(Locale.US);
+            return lower.equals("content-type")
+                    || lower.equals("content-length")
+                    || lower.equals("transfer-encoding")
+                    || lower.equals("content-encoding");
+        });
     }
 
     private void writeMultipart(HttpURLConnection conn, List<KeyValue> parts) throws IOException {
@@ -165,19 +239,35 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
         return sb.toString();
     }
 
-    private static byte[] readLimited(InputStream in) throws IOException {
+    private static final class ReadResult {
+        final byte[] bytes;
+        final boolean truncated;
+
+        ReadResult(byte[] bytes, boolean truncated) {
+            this.bytes = bytes;
+            this.truncated = truncated;
+        }
+    }
+
+    private static ReadResult readLimited(InputStream in, Cancellation cancellation) throws IOException {
         try (InputStream is = in) {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
+            boolean truncated = false;
             int n;
             while ((n = is.read(buf)) > 0) {
+                if (isCancelled(cancellation)) break;
                 if (bos.size() + n > MAX_BYTES) {
                     bos.write(buf, 0, MAX_BYTES - bos.size());
+                    truncated = true;
                     break;
                 }
                 bos.write(buf, 0, n);
             }
-            return bos.toByteArray();
+            if (!truncated && !isCancelled(cancellation) && bos.size() == MAX_BYTES) {
+                truncated = is.read() != -1;
+            }
+            return new ReadResult(bos.toByteArray(), truncated);
         }
     }
 }

@@ -27,6 +27,7 @@ public class MainActivity extends Activity implements FilePickerHost {
     private static final int REQ_PICK_ATTACHMENT = 101;
     private static final int REQ_OPEN_JSON = 102;
     private static final int REQ_SAVE_JSON = 103;
+    private static final String KEY_TAB = "active_tab";
 
     private AppContainer app;
     private RequestScreen requestScreen;
@@ -34,6 +35,7 @@ public class MainActivity extends Activity implements FilePickerHost {
     private Screen[] screens;
     private Tabs nav;
     private TextView envChip;
+    private int activeTab;
 
     private OnFilePicked pendingAttachment;
     private OnTextRead pendingJsonRead;
@@ -78,8 +80,27 @@ public class MainActivity extends Activity implements FilePickerHost {
         root.addView(Ui.divider(this));
         root.addView(nav, Ui.fill());
         setContentView(root);
+        ApiRequest draft = app.drafts.load();
+        if (draft != null) requestScreen.load(draft);
         updateEnvChip();
-        nav.select(0, true);
+        int tab = state != null ? state.getInt(KEY_TAB, 0) : 0;
+        if (tab < 0 || tab >= screens.length) tab = 0;
+        nav.select(tab, true);
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (app != null && requestScreen != null) {
+            app.drafts.save(requestScreen.snapshot());
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(KEY_TAB, activeTab);
+        if (app != null && requestScreen != null) {
+            app.drafts.save(requestScreen.snapshot());
+        }
     }
 
     @Override protected void onDestroy() {
@@ -100,6 +121,7 @@ public class MainActivity extends Activity implements FilePickerHost {
     }
 
     private void show(int index) {
+        activeTab = index;
         content.removeAllViews();
         View v = screens[index].view();
         content.addView(v);

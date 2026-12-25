@@ -1,6 +1,7 @@
 package com.icl.droidpostman.data;
 
 import com.icl.droidpostman.domain.gateway.FileSource;
+import com.icl.droidpostman.domain.gateway.HttpGateway;
 import com.icl.droidpostman.domain.model.ApiResponse;
 import com.icl.droidpostman.domain.model.KeyValue;
 import com.icl.droidpostman.domain.model.PreparedRequest;
@@ -14,6 +15,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Objects;
 
 public final class HttpGatewayTest {
@@ -33,9 +35,23 @@ public final class HttpGatewayTest {
 
     public static void main(String[] args) throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        HttpServer otherServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         int port = server.getAddress().getPort();
+        int otherPort = otherServer.getAddress().getPort();
         String base = "http://127.0.0.1:" + port;
+        String otherBase = "http://127.0.0.1:" + otherPort;
         byte[] fakePng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        byte[] fakePdf = new byte[]{'%', 'P', 'D', 'F', '-', '1', '.', '4', (byte) 0xFF, 0x00};
+
+        otherServer.createContext("/echo", ex -> {
+            String auth = ex.getRequestHeaders().getFirst("Authorization");
+            String apiKey = ex.getRequestHeaders().getFirst("X-API-Key");
+            String cookie = ex.getRequestHeaders().getFirst("Cookie");
+            String body = "auth=" + (auth == null ? "" : auth)
+                    + ";key=" + (apiKey == null ? "" : apiKey)
+                    + ";cookie=" + (cookie == null ? "" : cookie);
+            send(ex, 200, "text/plain", body.getBytes(StandardCharsets.UTF_8));
+        });
 
         server.createContext("/json", ex -> {
             String auth = ex.getRequestHeaders().getFirst("Authorization");
@@ -64,6 +80,41 @@ public final class HttpGatewayTest {
 
         server.createContext("/img", ex -> send(ex, 200, "image/png", fakePng));
 
+        server.createContext("/pdf", ex -> send(ex, 200, "application/pdf", fakePdf));
+
+        server.createContext("/big", ex -> {
+            int size = (5 * 1024 * 1024) + 1024;
+            byte[] chunk = new byte[8192];
+            Arrays.fill(chunk, (byte) 'a');
+            ex.getResponseHeaders().set("Content-Type", "text/plain");
+            ex.sendResponseHeaders(200, size);
+            try (OutputStream os = ex.getResponseBody()) {
+                int remaining = size;
+                while (remaining > 0) {
+                    int n = Math.min(remaining, chunk.length);
+                    os.write(chunk, 0, n);
+                    remaining -= n;
+                }
+            }
+        });
+
+        server.createContext("/redir-cross", ex -> {
+            ex.getResponseHeaders().add("Location", otherBase + "/echo");
+            ex.sendResponseHeaders(302, -1);
+            ex.close();
+        });
+
+        server.createContext("/echo-ct", ex -> {
+            String ct = ex.getRequestHeaders().getFirst("Content-Type");
+            send(ex, 200, "text/plain", (ct == null ? "none" : ct).getBytes(StandardCharsets.UTF_8));
+        });
+
+        server.createContext("/redir-post", ex -> {
+            ex.getResponseHeaders().add("Location", "/echo-ct");
+            ex.sendResponseHeaders(302, -1);
+            ex.close();
+        });
+
         server.createContext("/slow", ex -> {
             try {
                 Thread.sleep(2500);
@@ -74,6 +125,7 @@ public final class HttpGatewayTest {
         });
 
         server.start();
+        otherServer.start();
         try {
             FileSource files = new FileSource() {
                 @Override public InputStream open(String uri) {
@@ -125,6 +177,52 @@ public final class HttpGatewayTest {
             ok(Arrays.equals(imgRes.rawBytes, fakePng), "rawBytes lossless");
             eq(imgRes.body, "", "image body skipped");
 
+            // Binary PDF preserves rawBytes and skips UTF-8 body
+            ApiResponse pdfRes = gw.execute(new PreparedRequest("GET", base + "/pdf",
+                    Collections.emptyList(), null, null, 5000, true));
+            eq(pdfRes.code, 200, "pdf status");
+            ok(pdfRes.isBinary(), "pdf detected as binary");
+            ok(Arrays.equals(pdfRes.rawBytes, fakePdf), "pdf rawBytes lossless");
+            eq(pdfRes.body, "", "pdf body skipped");
+
+            // Response > 5 MB sets truncated flag
+            ApiResponse bigRes = gw.execute(new PreparedRequest("GET", base + "/big",
+                    Collections.emptyList(), null, null, 5000, true));
+            eq(bigRes.code, 200, "big status");
+            ok(bigRes.truncated, "big response marked truncated");
+            eq(bigRes.size, (long) (5 * 1024 * 1024), "big response capped at 5 MB");
+
+            // Cross-origin redirect strips Authorization, manual Cookie, and API key headers
+            HttpUrlConnectionGateway crossGw = new HttpUrlConnectionGateway(files, new InMemoryCookieJar());
+            ApiResponse crossRes = crossGw.execute(new PreparedRequest("GET", base + "/redir-cross",
+                    Arrays.asList(
+                            new KeyValue("Authorization", "Bearer secret", true),
+                            new KeyValue("X-API-Key", "k123", true),
+                            new KeyValue("Cookie", "manual=1", true)),
+                    null, null, 5000, true, new HashSet<>(Arrays.asList("x-api-key"))));
+            eq(crossRes.code, 200, "cross redirect status");
+            eq(crossRes.body, "auth=;key=;cookie=", "cross redirect strips credentials");
+
+            // 302 POST->GET redirect strips Content-Type
+            ApiResponse postRedir = gw.execute(new PreparedRequest("POST", base + "/redir-post",
+                    Collections.singletonList(new KeyValue("Content-Type", "application/json", true)),
+                    "{}", null, 5000, true));
+            eq(postRedir.body, "none", "302 POST->GET strips Content-Type");
+
+            // Cancellation aborts in-flight request
+            HttpGateway.Cancellation cancel = new HttpGateway.Cancellation();
+            new Thread(() -> {
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                cancel.cancel();
+            }).start();
+            ApiResponse cancelled = gw.execute(new PreparedRequest("GET", base + "/slow",
+                    Collections.emptyList(), null, null, 5000, true), cancel);
+            ok(cancelled.isError() && cancelled.error.toLowerCase().contains("cancel"), "cancel aborts request");
+
             // Timeout produces clean error response
             ApiResponse slowRes = gw.execute(new PreparedRequest("GET", base + "/slow",
                     Collections.emptyList(), null, null, 1000, true));
@@ -133,6 +231,7 @@ public final class HttpGatewayTest {
             System.out.println("PASS: " + passed + " HTTP gateway assertions");
         } finally {
             server.stop(0);
+            otherServer.stop(0);
         }
     }
 

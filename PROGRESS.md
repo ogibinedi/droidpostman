@@ -1,6 +1,6 @@
 # Progress
 
-Terakhir diperbarui: 2026-12-25 (v0.6.0+8)
+Terakhir diperbarui: 2026-12-25 (v0.6.1+9)
 
 Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 
@@ -8,7 +8,7 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] Cek toolchain Termux (aapt2, javac, d8, zipalign, apksigner tersedia)
 - [x] Salin `android.jar` ke `tools/` (ter-gitignore)
 - [x] Package ID `com.icl.droidpostman`
-- [x] Versioning tunggal lewat `version.properties` (`0.6.0` / build `8`) + auto-generate `BuildConfig.java`
+- [x] Versioning tunggal lewat `version.properties` (`0.6.1` / build `9`) + auto-generate `BuildConfig.java`
 - [x] Signing keystore JKS (`tools/droidpostman.jks` + `keystore.properties`, ter-gitignore) + `keystore.properties.example`
 - [x] Lisensi MIT (`LICENSE`, author: `Igoy Creative Lab.`)
 - [x] `build.sh` menyalin APK ke `~/storage/downloads/`
@@ -17,15 +17,15 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] README, PRD, PROGRESS, CHANGELOG, dan screenshot UI (`docs/screenshots/`)
 
 ## Domain
-- [x] Model: `KeyValue` (dengan `file` & `secret`), `AuthType`, `BodyType` (`MULTIPART`), `ApiRequest` (`form`, `timeoutSec`, `followRedirects`), `ApiResponse` (`url`, `rawBytes`), `AppUpdate`, `PreparedRequest`, `RequestCollection`, `Environment`
-- [x] Interface: `CollectionRepository`, `HistoryRepository`, `EnvironmentRepository`, `HttpGateway`, `FileSource`, `CollectionCodec`, `EnvironmentCodec`, `CookieJar`, `UpdateChecker`, `SecretCipher`
-- [x] Use case: `VariableResolver`, `RequestAssembler` (`isInsecureAuth`), `SendRequestUseCase`, `JsonFormatter`, `CurlParser`, `CurlBuilder`, `ExportCurlUseCase`, `ImportCollectionUseCase`, `VersionComparator`
+- [x] Model: `KeyValue` (dengan `file` & `secret`), `AuthType`, `BodyType` (`MULTIPART`), `ApiRequest` (`form`, `timeoutSec`, `followRedirects`), `ApiResponse` (`url`, `rawBytes`, `truncated`, `isBinary`), `AppUpdate`, `PreparedRequest` (`sensitiveHeaders`), `RequestCollection` (`variables`), `Environment`
+- [x] Interface: `CollectionRepository`, `HistoryRepository`, `EnvironmentRepository`, `HttpGateway` (`Cancellation`), `FileSource`, `CollectionCodec` (`includeSecrets`), `EnvironmentCodec`, `CookieJar`, `UpdateChecker`, `SecretCipher`
+- [x] Use case: `VariableResolver`, `RequestAssembler` (`isInsecureAuth`, `isLocalHost`, fragment `#`), `SendRequestUseCase`, `JsonFormatter`, `CurlParser` (`parseDetailed`), `CurlBuilder`, `ExportCurlUseCase`, `ImportCollectionUseCase`, `VersionComparator`
 
 ## Data
-- [x] `FileRepository<T>` (basis generik)
-- [x] Repository collection, history, environment
-- [x] `JsonMapper` (termasuk `form`, `timeoutSec`, `followRedirects`, `file`, `secret`)
-- [x] `HttpUrlConnectionGateway` (streaming multipart, timeout kustom, follow redirect manual, CookieJar)
+- [x] `FileRepository<T>` (basis generik, backup `*.corrupt-*.bak`, cegah overwrite saat `IOException`)
+- [x] Repository collection, history, environment + `RequestDraftStore` (draft terenkripsi)
+- [x] `JsonMapper` (termasuk `form`, `timeoutSec`, `followRedirects`, `file`, `secret`, auto-encrypt header sensitif, `variables`)
+- [x] `HttpUrlConnectionGateway` (streaming multipart, timeout kustom, follow redirect manual + strip kredensial lintas origin, deteksi biner & truncated >5 MB, pembatalan koneksi, CookieJar)
 - [x] `InMemoryCookieJar` (domain, path, Secure, Max-Age=0)
 - [x] `AndroidFileSource` (SAF `ContentResolver`)
 - [x] `PostmanCollectionCodec` (import/export v2.1)
@@ -43,11 +43,12 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] `EnvironmentScreen` (Import/Export JSON, secret toggle, badge ACTIVE)
 
 ## Verifikasi
-- [x] Test JVM permanen (`scripts/test.sh` → 54 domain + 15 HTTP gateway assertions lulus)
-- [x] Build APK `DroidPostman-v0.6.0+8.apk` sukses (81 KB)
+- [x] Test JVM permanen (`scripts/test.sh` → 81 domain + 26 HTTP gateway assertions lulus = 107 assertion)
+- [x] Build APK `DroidPostman-v0.6.1+9.apk` sukses (89 KB)
 - [x] `apksigner verify` lolos (JKS `CN=DroidPostman, O=Igoy Creative Lab., C=ID`)
-- [x] `aapt2 dump badging` mengonfirmasi `com.icl.droidpostman`, `versionCode='8'`, `versionName='0.6.0'`, `REQUEST_INSTALL_PACKAGES`
+- [x] `aapt2 dump badging` mengonfirmasi `com.icl.droidpostman`, `versionCode='9'`, `versionName='0.6.1'`, `REQUEST_INSTALL_PACKAGES`
 - [x] Uji install & update in-app di perangkat (v0.6.0+8, ~81 KB, berjalan baik tanpa error)
+- [ ] Uji manual v0.6.1+9 di perangkat (Cancel, draft persist saat ganti dark mode, import/export Postman auth & secrets, save PDF/ZIP)
 
 ## Milestone Berikutnya (Backlog v0.7.0+)
 - [ ] Dukungan proxy HTTP/HTTPS & custom CA / opsi self-signed SSL untuk server staging
@@ -60,4 +61,4 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 
 ## Catatan
 - Repository GitHub: `git@github.com:ogibinedi/droidpostman.git` (SHA-256). Tag release di-push manual selama kuota GitHub Actions belum reset (awal Jan 2027).
-- Ukuran APK: v0.1.0+1 = 61 KB, v0.2.0+2 = 65 KB, v0.3.0+3 = 69 KB, v0.4.0+4 = 73 KB, v0.4.1+5 = 73 KB, v0.5.0+6 = 81 KB, v0.5.1+7 = 81 KB, v0.6.0+8 = 81 KB.
+- Ukuran APK: v0.1.0+1 = 61 KB, v0.2.0+2 = 65 KB, v0.3.0+3 = 69 KB, v0.4.0+4 = 73 KB, v0.4.1+5 = 73 KB, v0.5.0+6 = 81 KB, v0.5.1+7 = 81 KB, v0.6.0+8 = 81 KB, v0.6.1+9 = 89 KB.
