@@ -23,9 +23,9 @@ Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa A
 
 ## Screenshot
 
-| Request (`GET /api/health`) | Response JSON (`GET /api/tasks`) | Collections | History | Environment |
+| Request | Collections | History | Environment | About (`v0.7.3+15`) |
 | :---: | :---: | :---: | :---: | :---: |
-| ![Request](docs/screenshots/main.png) | ![Response](docs/screenshots/request.png) | ![Collections](docs/screenshots/collection.png) | ![History](docs/screenshots/history.png) | ![Environment](docs/screenshots/env.png) |
+| ![Request](docs/screenshots/request.png) | ![Collections](docs/screenshots/collection.png) | ![History](docs/screenshots/history.png) | ![Environment](docs/screenshots/env.png) | ![About](docs/screenshots/about.png) |
 
 ## Fitur
 
