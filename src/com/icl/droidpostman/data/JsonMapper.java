@@ -1,5 +1,6 @@
 package com.icl.droidpostman.data;
 
+import com.icl.droidpostman.domain.gateway.SecretCipher;
 import com.icl.droidpostman.domain.model.ApiRequest;
 import com.icl.droidpostman.domain.model.AuthType;
 import com.icl.droidpostman.domain.model.BodyType;
@@ -15,10 +16,11 @@ import org.json.JSONObject;
 final class JsonMapper {
     private JsonMapper() {}
 
-    static JSONArray pairs(List<KeyValue> list) throws JSONException {
+    static JSONArray pairs(List<KeyValue> list, SecretCipher cipher) throws JSONException {
         JSONArray a = new JSONArray();
         for (KeyValue kv : list) {
-            JSONObject o = new JSONObject().put("k", kv.key).put("v", kv.value).put("on", kv.enabled);
+            String value = kv.secret && cipher != null ? cipher.encrypt(kv.value) : kv.value;
+            JSONObject o = new JSONObject().put("k", kv.key).put("v", value).put("on", kv.enabled);
             if (kv.file != null) o.put("f", kv.file);
             if (kv.secret) o.put("sec", true);
             a.put(o);
@@ -27,76 +29,93 @@ final class JsonMapper {
     }
 
     static List<KeyValue> pairs(JSONArray a) {
+        return pairs(a, null);
+    }
+
+    static List<KeyValue> pairs(JSONArray a, SecretCipher cipher) {
         List<KeyValue> out = new ArrayList<>();
         if (a == null) return out;
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o != null) {
                 String f = o.optString("f", "");
-                out.add(new KeyValue(o.optString("k"), o.optString("v"), o.optBoolean("on", true),
-                        f.isEmpty() ? null : f, o.optBoolean("sec", false)));
+                boolean secret = o.optBoolean("sec", false);
+                String val = o.optString("v");
+                if (secret && cipher != null) val = cipher.decrypt(val);
+                out.add(new KeyValue(o.optString("k"), val, o.optBoolean("on", true),
+                        f.isEmpty() ? null : f, secret));
             }
         }
         return out;
     }
 
-    static JSONObject request(ApiRequest r) throws JSONException {
+    static JSONObject request(ApiRequest r, SecretCipher cipher) throws JSONException {
+        String authA = r.authA;
+        String authB = r.authB;
+        if (cipher != null) {
+            if (r.authType == AuthType.BEARER) authA = cipher.encrypt(authA);
+            else if (r.authType == AuthType.BASIC || r.authType == AuthType.API_KEY) authB = cipher.encrypt(authB);
+        }
         return new JSONObject()
                 .put("id", r.id).put("name", r.name).put("method", r.method).put("url", r.url)
-                .put("params", pairs(r.params)).put("headers", pairs(r.headers))
-                .put("authType", r.authType.name()).put("authA", r.authA).put("authB", r.authB)
-                .put("bodyType", r.bodyType.name()).put("body", r.body).put("form", pairs(r.form))
+                .put("params", pairs(r.params, cipher)).put("headers", pairs(r.headers, cipher))
+                .put("authType", r.authType.name()).put("authA", authA).put("authB", authB)
+                .put("bodyType", r.bodyType.name()).put("body", r.body).put("form", pairs(r.form, cipher))
                 .put("timeoutSec", r.timeoutSec).put("followRedirects", r.followRedirects)
                 .put("createdAt", r.createdAt);
     }
 
-    static ApiRequest request(JSONObject o) {
+    static ApiRequest request(JSONObject o, SecretCipher cipher) {
         ApiRequest r = new ApiRequest();
         r.id = o.optString("id", r.id);
         r.name = o.optString("name");
         r.method = o.optString("method", "GET");
         r.url = o.optString("url");
-        r.params = pairs(o.optJSONArray("params"));
-        r.headers = pairs(o.optJSONArray("headers"));
+        r.params = pairs(o.optJSONArray("params"), cipher);
+        r.headers = pairs(o.optJSONArray("headers"), cipher);
         r.authType = enumOf(AuthType.class, o.optString("authType"), AuthType.NONE);
         r.authA = o.optString("authA");
         r.authB = o.optString("authB");
+        if (cipher != null) {
+            if (r.authType == AuthType.BEARER) r.authA = cipher.decrypt(r.authA);
+            else if (r.authType == AuthType.BASIC || r.authType == AuthType.API_KEY) r.authB = cipher.decrypt(r.authB);
+        }
         r.bodyType = enumOf(BodyType.class, o.optString("bodyType"), BodyType.NONE);
         r.body = o.optString("body");
-        r.form = pairs(o.optJSONArray("form"));
+        r.form = pairs(o.optJSONArray("form"), cipher);
         r.timeoutSec = Math.max(1, o.optInt("timeoutSec", 30));
         r.followRedirects = o.optBoolean("followRedirects", true);
         r.createdAt = o.optLong("createdAt", r.createdAt);
         return r;
     }
 
-    static JSONObject collection(RequestCollection c) throws JSONException {
+    static JSONObject collection(RequestCollection c, SecretCipher cipher) throws JSONException {
         JSONArray reqs = new JSONArray();
-        for (ApiRequest r : c.requests) reqs.put(request(r));
+        for (ApiRequest r : c.requests) reqs.put(request(r, cipher));
         return new JSONObject().put("id", c.id).put("name", c.name).put("requests", reqs);
     }
 
-    static RequestCollection collection(JSONObject o) {
+    static RequestCollection collection(JSONObject o, SecretCipher cipher) {
         RequestCollection c = new RequestCollection(o.optString("name"));
         c.id = o.optString("id", c.id);
         JSONArray reqs = o.optJSONArray("requests");
         if (reqs != null) {
             for (int i = 0; i < reqs.length(); i++) {
                 JSONObject ro = reqs.optJSONObject(i);
-                if (ro != null) c.requests.add(request(ro));
+                if (ro != null) c.requests.add(request(ro, cipher));
             }
         }
         return c;
     }
 
-    static JSONObject environment(Environment e) throws JSONException {
-        return new JSONObject().put("id", e.id).put("name", e.name).put("vars", pairs(e.vars));
+    static JSONObject environment(Environment e, SecretCipher cipher) throws JSONException {
+        return new JSONObject().put("id", e.id).put("name", e.name).put("vars", pairs(e.vars, cipher));
     }
 
-    static Environment environment(JSONObject o) {
+    static Environment environment(JSONObject o, SecretCipher cipher) {
         Environment e = new Environment(o.optString("name"));
         e.id = o.optString("id", e.id);
-        e.vars = pairs(o.optJSONArray("vars"));
+        e.vars = pairs(o.optJSONArray("vars"), cipher);
         return e;
     }
 

@@ -2,6 +2,7 @@ package com.icl.droidpostman.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import com.icl.droidpostman.domain.gateway.SecretCipher;
 import com.icl.droidpostman.domain.model.Environment;
 import com.icl.droidpostman.domain.repository.EnvironmentRepository;
 import java.io.File;
@@ -11,9 +12,11 @@ import org.json.JSONObject;
 public final class FileEnvironmentRepository extends FileRepository<Environment> implements EnvironmentRepository {
     private static final String KEY_ACTIVE = "active_env";
     private final SharedPreferences prefs;
+    private final SecretCipher cipher;
 
-    public FileEnvironmentRepository(Context context, File dir) {
+    public FileEnvironmentRepository(Context context, File dir, SecretCipher cipher) {
         super(new File(dir, "environments.json"));
+        this.cipher = cipher;
         prefs = context.getSharedPreferences("droidpostman", Context.MODE_PRIVATE);
     }
 
@@ -39,7 +42,7 @@ public final class FileEnvironmentRepository extends FileRepository<Environment>
 
     @Override String idOf(Environment e) { return e.id; }
 
-    @Override JSONObject toJson(Environment e) throws JSONException { return JsonMapper.environment(e); }
+    @Override JSONObject toJson(Environment e) throws JSONException { return JsonMapper.environment(e, cipher); }
 
-    @Override Environment fromJson(JSONObject o) { return JsonMapper.environment(o); }
+    @Override Environment fromJson(JSONObject o) { return JsonMapper.environment(o, cipher); }
 }

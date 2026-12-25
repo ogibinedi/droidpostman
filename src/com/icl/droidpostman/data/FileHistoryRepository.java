@@ -1,5 +1,6 @@
 package com.icl.droidpostman.data;
 
+import com.icl.droidpostman.domain.gateway.SecretCipher;
 import com.icl.droidpostman.domain.model.ApiRequest;
 import com.icl.droidpostman.domain.repository.HistoryRepository;
 import java.io.File;
@@ -10,9 +11,11 @@ import org.json.JSONObject;
 
 public final class FileHistoryRepository extends FileRepository<ApiRequest> implements HistoryRepository {
     private static final int MAX = 100;
+    private final SecretCipher cipher;
 
-    public FileHistoryRepository(File dir) {
+    public FileHistoryRepository(File dir, SecretCipher cipher) {
         super(new File(dir, "history.json"));
+        this.cipher = cipher;
     }
 
     @Override public synchronized void add(ApiRequest request) {
@@ -31,7 +34,7 @@ public final class FileHistoryRepository extends FileRepository<ApiRequest> impl
 
     @Override String idOf(ApiRequest r) { return r.id; }
 
-    @Override JSONObject toJson(ApiRequest r) throws JSONException { return JsonMapper.request(r); }
+    @Override JSONObject toJson(ApiRequest r) throws JSONException { return JsonMapper.request(r, cipher); }
 
-    @Override ApiRequest fromJson(JSONObject o) { return JsonMapper.request(o); }
+    @Override ApiRequest fromJson(JSONObject o) { return JsonMapper.request(o, cipher); }
 }

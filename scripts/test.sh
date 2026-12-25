@@ -9,6 +9,8 @@ mkdir -p "$OUT"
 
 javac --release 11 -d "$OUT" \
     $(find "$PROJ/src/com/icl/droidpostman/domain" "$PROJ/test" -name "*.java") \
-    "$PROJ/src/com/icl/droidpostman/data/InMemoryCookieJar.java"
+    "$PROJ/src/com/icl/droidpostman/data/InMemoryCookieJar.java" \
+    "$PROJ/src/com/icl/droidpostman/data/HttpUrlConnectionGateway.java"
 
 java -cp "$OUT" com.icl.droidpostman.domain.usecase.DomainTest
+java -cp "$OUT" com.icl.droidpostman.data.HttpGatewayTest

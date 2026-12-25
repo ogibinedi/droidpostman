@@ -2,6 +2,7 @@ package com.icl.droidpostman.di;
 
 import android.content.Context;
 import com.icl.droidpostman.data.AndroidFileSource;
+import com.icl.droidpostman.data.AndroidKeystoreCipher;
 import com.icl.droidpostman.data.FileCollectionRepository;
 import com.icl.droidpostman.data.FileEnvironmentRepository;
 import com.icl.droidpostman.data.FileHistoryRepository;
@@ -13,6 +14,7 @@ import com.icl.droidpostman.data.PostmanCollectionCodec;
 import com.icl.droidpostman.domain.gateway.CollectionCodec;
 import com.icl.droidpostman.domain.gateway.CookieJar;
 import com.icl.droidpostman.domain.gateway.EnvironmentCodec;
+import com.icl.droidpostman.domain.gateway.SecretCipher;
 import com.icl.droidpostman.domain.gateway.UpdateChecker;
 import com.icl.droidpostman.domain.repository.CollectionRepository;
 import com.icl.droidpostman.domain.repository.EnvironmentRepository;
@@ -42,9 +44,10 @@ public final class AppContainer {
 
     public AppContainer(Context context) {
         File dir = context.getFilesDir();
-        collections = new FileCollectionRepository(dir);
-        history = new FileHistoryRepository(dir);
-        environments = new FileEnvironmentRepository(context, dir);
+        SecretCipher cipher = new AndroidKeystoreCipher();
+        collections = new FileCollectionRepository(dir, cipher);
+        history = new FileHistoryRepository(dir, cipher);
+        environments = new FileEnvironmentRepository(context, dir, cipher);
         codec = new PostmanCollectionCodec();
         envCodec = new JsonEnvironmentCodec();
         cookies = new InMemoryCookieJar();

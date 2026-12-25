@@ -4,6 +4,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+### Added
+- **Enkripsi secret lokal at-rest (`AndroidKeyStore` AES-256-GCM):**
+  - `SecretCipher` (domain interface) & `AndroidKeystoreCipher` (kunci 256-bit alias `droidpostman_secret_v1`, random 12-byte IV, prefix `enc:v1:`).
+  - `JsonMapper` dan repository (`FileCollectionRepository`, `FileHistoryRepository`, `FileEnvironmentRepository`) otomatis mengenkripsi token Bearer, password Basic, value API Key, dan variabel Environment bertanda `Key` (`secret=true`).
+  - Data lama plaintext tetap terbaca tanpa kehilangan data dan otomatis terenkripsi pada penyimpanan berikutnya.
+- **Integration test HTTP mock server:** `test/com/icl/droidpostman/data/HttpGatewayTest.java` (JDK `com.sun.net.httpserver.HttpServer`, 15 assertion) menguji `POST` JSON + Bearer, `Set-Cookie` replay, redirect disabled/followed + final URL, binary image `rawBytes`, dan timeout.
+
+### Changed
+- `scripts/test.sh` kini menjalankan `DomainTest` (54 assertion) dan `HttpGatewayTest` (15 assertion) = **69 assertion**.
+- Versi dinaikkan ke `0.6.0` (`versionCode=8`) di `version.properties` dan `AndroidManifest.xml`.
+
 ### Added
 - Menambahkan panduan penggunaan CRUD lengkap di `examples/restapi-lab/CRUD_GUIDE.md` (setup environment, `GET`/`POST`/`PUT`/`PATCH`/`DELETE`, validasi `400`, Bearer auth, cURL siap import, dan tabel status code) beserta tautan dari README.
 

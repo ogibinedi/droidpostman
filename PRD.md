@@ -48,6 +48,8 @@ Developer backend dan mobile yang ingin memverifikasi API di perangkat.
 | F25 | Adaptive launcher icon (`mipmap-anydpi-v26`) | P2 | v0.3.0 |
 | F26 | Tab Preview response untuk HTML (`SANDBOX` default + toggle opt-in `Full` ber-guardrail) dan gambar (`image/*`) + save biner | P1 | v0.4.1 |
 | F27 | Cek update otomatis dari GitHub Releases, download HTTPS & install APK langsung di dialog About | P1 | v0.5.0 |
+| F28 | Enkripsi secret at-rest dengan Android Keystore (AES-256-GCM) + migrasi otomatis data lama | P0 | v0.6.0 |
+| F29 | Integration test `HttpUrlConnectionGateway` dengan mock HTTP server lokal (JDK `HttpServer`) | P1 | v0.6.0 |
 
 ## 6. Kebutuhan non-fungsional
 - Ukuran APK di bawah 200 KB (v0.1.0: 61 KB).
