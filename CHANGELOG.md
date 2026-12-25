@@ -4,6 +4,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+### Added
+- Menambahkan badge label tech stack (release, Android API, Java 11, Clean + DRY, aapt2/javac/d8, ukuran APK, zero dependencies, MIT) dan tombol Download APK terbaru di `README.md`.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

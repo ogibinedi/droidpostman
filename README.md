@@ -1,6 +1,19 @@
 # DroidPostman
 
-Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa AndroidX, tanpa Kotlin, tanpa library pihak ketiga), memakai **Clean Architecture** dan prinsip **DRY**. APK dibangun langsung di Termux dengan `aapt2` + `javac` + `d8`, jadi ukurannya tetap sangat kecil (~61 KB).
+[![Release](https://img.shields.io/badge/release-v0.3.0%2B3-D84E1B?style=flat-square)](https://github.com/ogibinedi/droidpostman/releases/tag/v0.3.0)
+[![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--34)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/ogibinedi/droidpostman)
+[![Java](https://img.shields.io/badge/Java-11%20pure-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://github.com/ogibinedi/droidpostman)
+[![Architecture](https://img.shields.io/badge/architecture-Clean%20%2B%20DRY-1E2430?style=flat-square)](https://github.com/ogibinedi/droidpostman)
+[![Build](https://img.shields.io/badge/build-aapt2%20%2B%20javac%20%2B%20d8-4B5563?style=flat-square)](build.sh)
+[![APK Size](https://img.shields.io/badge/APK-69%20KB-098658?style=flat-square)](https://github.com/ogibinedi/droidpostman/releases/latest)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-0451A5?style=flat-square)](https://github.com/ogibinedi/droidpostman)
+[![License: MIT](https://img.shields.io/badge/license-MIT-A31515?style=flat-square)](LICENSE)
+
+Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa AndroidX, tanpa Kotlin, tanpa library pihak ketiga), memakai **Clean Architecture** dan prinsip **DRY**. APK dibangun langsung di Termux dengan `aapt2` + `javac` + `d8`, jadi ukurannya tetap sangat kecil (~69 KB).
+
+[![Download Latest APK](https://img.shields.io/badge/Download_APK-v0.3.0%2B3_(69_KB)-D84E1B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ogibinedi/droidpostman/releases/latest/download/DroidPostman-v0.3.0+3.apk)
+&nbsp;
+[![All Releases](https://img.shields.io/badge/All_Releases-GitHub-1E2430?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ogibinedi/droidpostman/releases)
 
 - Package: `com.icl.droidpostman`
 - Repository: `https://github.com/ogibinedi/droidpostman`
@@ -87,7 +100,7 @@ Saat `./build.sh` dijalankan:
 1. Membaca `version.properties`, membuat `BuildConfig.java`, dan menanam `versionCode`/`versionName` ke APK.
 2. Jika `keystore.properties` atau `tools/droidpostman.jks` belum ada, keduanya dibuat otomatis dengan password acak (`chmod 600`).
 3. Menandatangani APK memakai keystore JKS dan memverifikasi dengan `apksigner verify`.
-4. Menghasilkan `DroidPostman-v<VERSION_NAME>+<VERSION_CODE>.apk` (~61 KB) dan menyalinnya ke `~/storage/downloads/` (bila tersedia).
+4. Menghasilkan `DroidPostman-v<VERSION_NAME>+<VERSION_CODE>.apk` (~69 KB) dan menyalinnya ke `~/storage/downloads/` (bila tersedia).
 
 > **Penting:** Jangan commit `tools/droidpostman.jks`, `*.keystore`, atau `keystore.properties` ke Git (sudah masuk `.gitignore`). Simpan cadangan keduanya di tempat aman agar update APK berikutnya tetap memakai signature yang sama.
 
