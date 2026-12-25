@@ -1,0 +1,46 @@
+package com.icl.droidpostman.di;
+
+import android.content.Context;
+import com.icl.droidpostman.data.AndroidFileSource;
+import com.icl.droidpostman.data.FileCollectionRepository;
+import com.icl.droidpostman.data.FileEnvironmentRepository;
+import com.icl.droidpostman.data.FileHistoryRepository;
+import com.icl.droidpostman.data.HttpUrlConnectionGateway;
+import com.icl.droidpostman.data.PostmanCollectionCodec;
+import com.icl.droidpostman.domain.gateway.CollectionCodec;
+import com.icl.droidpostman.domain.repository.CollectionRepository;
+import com.icl.droidpostman.domain.repository.EnvironmentRepository;
+import com.icl.droidpostman.domain.repository.HistoryRepository;
+import com.icl.droidpostman.domain.usecase.CurlParser;
+import com.icl.droidpostman.domain.usecase.ExportCurlUseCase;
+import com.icl.droidpostman.domain.usecase.ImportCollectionUseCase;
+import com.icl.droidpostman.domain.usecase.SendRequestUseCase;
+import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Composition root: the only place that knows concrete implementations. */
+public final class AppContainer {
+    public final CollectionRepository collections;
+    public final HistoryRepository history;
+    public final EnvironmentRepository environments;
+    public final CollectionCodec codec;
+    public final SendRequestUseCase sendRequest;
+    public final ExportCurlUseCase exportCurl;
+    public final ImportCollectionUseCase importCollection;
+    public final CurlParser curlParser;
+    public final ExecutorService io = Executors.newFixedThreadPool(2);
+
+    public AppContainer(Context context) {
+        File dir = context.getFilesDir();
+        collections = new FileCollectionRepository(dir);
+        history = new FileHistoryRepository(dir);
+        environments = new FileEnvironmentRepository(context, dir);
+        codec = new PostmanCollectionCodec();
+        sendRequest = new SendRequestUseCase(
+                new HttpUrlConnectionGateway(new AndroidFileSource(context)), history, environments);
+        exportCurl = new ExportCurlUseCase(environments);
+        importCollection = new ImportCollectionUseCase(codec, collections);
+        curlParser = new CurlParser();
+    }
+}

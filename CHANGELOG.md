@@ -1,0 +1,24 @@
+# Changelog
+
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan [SemVer](https://semver.org/lang/id/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-25
+
+Rilis awal dengan package ID `com.icl.droidpostman` (build `1`).
+
+### Added
+- Request builder: method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`), URL, query params, headers, body (`none`, `JSON`, `Text`, `Form urlencoded` berbentuk tabel, `Multipart form-data` dengan lampiran file via Storage Access Framework).
+- Auth: Bearer Token, Basic Auth, API Key.
+- Opsi request di tab `Opts`: timeout kustom (detik) dan toggle follow HTTP redirects (manual loop, maks. 10 hop).
+- Import dari cURL (`CurlParser`) dan Copy sebagai cURL (`CurlBuilder`).
+- Collections: buat, rename, simpan, buka, hapus, serta Import/Export **Postman Collection v2.1** (`PostmanCollectionCodec`) lewat file JSON atau teks clipboard.
+- History otomatis (maks. 100 request), hapus satuan atau semua.
+- Environment variables dengan substitusi `{{var}}` di URL, params, headers, auth, body, dan form/multipart text.
+- Response viewer: badge status berwarna, waktu (ms), ukuran, tab `Body`/`Headers`, `JsonFormatter` (urutan key & escaped slash terjaga), `JsonHighlighter` bergaya Postman Light (latar putih `#FFFFFF`, key `#A31515`, string `#0451A5`, number `#098658`, boolean/null `#005CC5`, tanda baca `#334155`), toggle `Pretty`/`Raw`, horizontal scroll, dan salin body/headers.
+- UI Material Light dengan app bar gelap (`#1E2430`), chip environment aktif, kartu putih ber-border, tombol `borderlessButtonStyle` oranye berkontras tinggi (`#D84E1B`) tanpa baseline clipping, tema `res/values/styles.xml`, dan launcher icon `res/drawable/ic_launcher.xml`.
+- Dialog `About` berisi versi, build number, tanggal build, package `com.icl.droidpostman`, author (`Igoy Creative Lab.`), dan teks lengkap lisensi MIT.
+- Versioning tunggal via `version.properties` dengan auto-generate `BuildConfig.java`, signing keystore JKS (`tools/droidpostman.jks` + `keystore.properties`, ter-gitignore), `keystore.properties.example`, dan `build.sh` (auto-copy APK ke `~/storage/downloads/`).
+- Clean Architecture (domain, data, presentation) dalam Java murni tanpa library eksternal.
+- Dokumen proyek (`README.md`, `PRD.md`, `PROGRESS.md`, `CHANGELOG.md`), `LICENSE` (MIT, `Copyright (c) 2026 Igoy Creative Lab.`), dan `.gitignore`.

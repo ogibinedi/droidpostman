@@ -1,0 +1,164 @@
+package com.icl.droidpostman.presentation;
+
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import com.icl.droidpostman.di.AppContainer;
+import com.icl.droidpostman.domain.model.ApiRequest;
+import com.icl.droidpostman.domain.model.RequestCollection;
+import com.icl.droidpostman.presentation.ui.Dialogs;
+import com.icl.droidpostman.presentation.ui.Ui;
+import java.io.IOException;
+import java.util.List;
+import java.util.function.Consumer;
+
+final class CollectionsScreen implements Screen {
+    private final Context ctx;
+    private final AppContainer app;
+    private final FilePickerHost picker;
+    private final Consumer<ApiRequest> opener;
+    private final ScrollView root;
+    private final LinearLayout list;
+
+    CollectionsScreen(Context ctx, AppContainer app, FilePickerHost picker, Consumer<ApiRequest> opener) {
+        this.ctx = ctx;
+        this.app = app;
+        this.picker = picker;
+        this.opener = opener;
+        root = new ScrollView(ctx);
+        root.setBackgroundColor(Ui.BG);
+        LinearLayout col = Ui.column(ctx);
+        Ui.pad(col, 12);
+
+        LinearLayout bar = Ui.row(ctx);
+        bar.addView(Ui.button(ctx, "+ New collection", true, v ->
+                Dialogs.prompt(ctx, "New collection", "Name", "", name -> {
+                    app.collections.save(new RequestCollection(name));
+                    onShow();
+                })), Ui.weight(ctx, 1, 0, 0, 4, 0));
+        bar.addView(Ui.button(ctx, "Import JSON", false, v -> importMenu()),
+                Ui.weight(ctx, 1, 4, 0, 0, 0));
+        col.addView(bar, Ui.fill());
+
+        list = Ui.column(ctx);
+        col.addView(list);
+        root.addView(col);
+    }
+
+    @Override public View view() { return root; }
+
+    @Override public void onShow() {
+        list.removeAllViews();
+        List<RequestCollection> all = app.collections.all();
+        if (all.isEmpty()) {
+            LinearLayout card = Ui.card(ctx);
+            card.addView(Ui.bold(ctx, "No collections yet", 15, Ui.TEXT));
+            TextView sub = Ui.text(ctx,
+                    "Save a request from the Request tab, or import a Postman v2.1 JSON collection.",
+                    13, Ui.MUTED);
+            sub.setPadding(0, Ui.dp(ctx, 4), 0, 0);
+            card.addView(sub);
+            list.addView(card, Ui.fillWithTop(ctx, 12));
+        }
+        for (RequestCollection c : all) addCollection(c);
+    }
+
+    private void addCollection(RequestCollection c) {
+        LinearLayout card = Ui.card(ctx);
+        card.setPadding(0, 0, 0, 0);
+
+        LinearLayout header = Ui.row(ctx);
+        Ui.pad(header, 12, 10);
+        header.setBackground(Ui.rounded(ctx, Ui.SURFACE, 0, 10));
+        TextView name = Ui.bold(ctx, c.name, 15, Ui.TEXT);
+        header.addView(name, Ui.weight(1));
+        TextView count = Ui.badge(ctx, String.valueOf(c.requests.size()), Ui.ACCENT, Ui.ACCENT_SOFT);
+        header.addView(count, Ui.wrap());
+        header.addView(action("Export", Ui.INFO, v -> exportMenu(c)));
+        header.addView(action("Rename", Ui.MUTED, v ->
+                Dialogs.prompt(ctx, "Rename collection", "Name", c.name, n -> {
+                    c.name = n;
+                    app.collections.save(c);
+                    onShow();
+                })));
+        header.addView(action("Delete", Ui.ERR, v ->
+                Dialogs.confirm(ctx, "Delete collection \"" + c.name + "\"?", () -> {
+                    app.collections.delete(c.id);
+                    onShow();
+                })));
+        card.addView(header, Ui.fill());
+
+        if (c.requests.isEmpty()) {
+            TextView empty = Ui.text(ctx, "Empty collection", 12, Ui.MUTED);
+            Ui.pad(empty, 12, 10);
+            card.addView(empty);
+        }
+        for (ApiRequest r : c.requests) {
+            card.addView(Ui.divider(ctx));
+            card.addView(Ui.requestRow(ctx, r.method, r.displayName(), r.url,
+                    v -> opener.accept(r.copy()),
+                    v -> Dialogs.confirm(ctx, "Delete request?", () -> {
+                        c.requests.remove(r);
+                        app.collections.save(c);
+                        onShow();
+                    })));
+        }
+        list.addView(card, Ui.fillWithTop(ctx, 10));
+    }
+
+    private TextView action(String label, int color, View.OnClickListener l) {
+        TextView t = Ui.bold(ctx, label, 12, color);
+        Ui.pad(t, 7, 4);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private void importMenu() {
+        new android.app.AlertDialog.Builder(ctx)
+                .setTitle("Import Postman v2.1")
+                .setItems(new String[]{"Pick JSON file", "Paste JSON text"}, (d, which) -> {
+                    if (which == 0) {
+                        picker.openJsonFile(this::doImport);
+                    } else {
+                        Dialogs.multiline(ctx, "Paste Postman v2.1 JSON",
+                                "{\"info\":{\"name\":\"...\"},\"item\":[...]}", "Import", this::doImport);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void doImport(String text) {
+        try {
+            RequestCollection c = app.importCollection.execute(text);
+            Toast.makeText(ctx, "Imported \"" + c.name + "\" (" + c.requests.size() + " requests)",
+                    Toast.LENGTH_SHORT).show();
+            onShow();
+        } catch (IOException e) {
+            Toast.makeText(ctx, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void exportMenu(RequestCollection c) {
+        String json = app.codec.encode(c);
+        String filename = c.name.replaceAll("[^a-zA-Z0-9._-]+", "_") + ".postman_collection.json";
+        new android.app.AlertDialog.Builder(ctx)
+                .setTitle("Export \"" + c.name + "\"")
+                .setItems(new String[]{"Save as JSON file", "Copy JSON to clipboard"}, (d, which) -> {
+                    if (which == 0) {
+                        picker.saveJsonFile(filename, json);
+                    } else {
+                        ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(ClipData.newPlainText(c.name, json));
+                        Toast.makeText(ctx, "Collection JSON copied", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+}

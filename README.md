@@ -1,0 +1,97 @@
+# DroidPostman
+
+Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa AndroidX, tanpa Kotlin, tanpa library pihak ketiga), memakai **Clean Architecture** dan prinsip **DRY**. APK dibangun langsung di Termux dengan `aapt2` + `javac` + `d8`, jadi ukurannya tetap sangat kecil (~61 KB).
+
+- Package: `com.icl.droidpostman`
+- Repository: `https://github.com/ogibinedi/droidpostman`
+- Versi aplikasi: **0.1.0** (build `1`, lihat [CHANGELOG.md](CHANGELOG.md))
+- Author: **Igoy Creative Lab.**
+- Lisensi: [MIT](LICENSE)
+
+## Fitur
+
+- **Request builder**: method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`), URL, query params, headers, body (`none`, `JSON`, `Text`, `Form urlencoded` berbentuk tabel, `Multipart form-data` dengan lampiran file via Storage Access Framework)
+- **Auth**: Bearer Token, Basic Auth, API Key
+- **Opsi request**: timeout koneksi/baca per request (detik), toggle follow HTTP redirect (301/302/303/307/308)
+- **cURL**: impor request dari perintah cURL (`Import cURL`) dan salin request sebagai perintah cURL (`Copy cURL`, variabel environment sudah disubstitusi)
+- **Response viewer**: badge status berwarna, waktu (ms), ukuran, tab `Body`/`Headers`, toggle `Pretty`/`Raw`, formatter JSON khusus (urutan key & escaped slash terjaga), syntax highlighting JSON bergaya Postman Light di panel putih, dan salin body/headers
+- **Collections**: buat, rename, hapus collection; impor & ekspor format **Postman Collection v2.1** (via file JSON atau copy/paste)
+- **History**: otomatis menyimpan maks. 100 request terakhir, hapus satu atau semua
+- **Environment variables**: banyak environment, satu aktif, substitusi `{{nama_variabel}}` di URL, params, headers, auth, body, dan form/multipart text
+- **About app**: versi, build number, tanggal build, package name, author, dan teks lisensi MIT
+
+## Tech stack
+
+| Bagian | Pilihan |
+| --- | --- |
+| Bahasa | Java 11 (release target), JDK 21 di Termux |
+| UI | Android framework view (programmatic), tema Material Light + dark header & code viewer putih |
+| HTTP | `HttpURLConnection` (manual redirect loop, streaming multipart) |
+| JSON | `org.json` bawaan Android + `JsonFormatter` & `JsonHighlighter` |
+| File I/O | Storage Access Framework (`ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT`) |
+| Penyimpanan | File JSON di storage internal aplikasi + `SharedPreferences` untuk environment aktif |
+| Build & Signing | `aapt2`, `javac`, `d8`, `zipalign`, `apksigner` + JKS keystore |
+| SDK | minSdk 26, targetSdk 34 |
+
+## Struktur direktori
+
+```
+droid-postman/
+├── AndroidManifest.xml
+├── version.properties           # sumber tunggal VERSION_NAME & VERSION_CODE
+├── keystore.properties.example  # contoh konfigurasi signing JKS
+├── LICENSE                      # MIT License (Igoy Creative Lab.)
+├── res/
+│   ├── drawable/ic_launcher.xml
+│   └── values/styles.xml
+├── src/com/icl/droidpostman/
+│   ├── domain/                  # aturan bisnis, tanpa dependensi Android
+│   │   ├── model/
+│   │   ├── repository/          # interface
+│   │   ├── gateway/             # interface HTTP, FileSource, CollectionCodec
+│   │   └── usecase/             # SendRequest, VariableResolver, RequestAssembler,
+│   │                            # JsonFormatter, CurlParser, CurlBuilder, ExportCurl, ImportCollection
+│   ├── data/                    # implementasi repository, HTTP multipart, Postman v2.1 codec
+│   ├── di/                      # AppContainer (composition root)
+│   └── presentation/            # MainActivity, screens, UI helpers (Ui, Tabs, JsonHighlighter, KeyValueEditor, Dialogs)
+├── tools/                       # android.jar, droidpostman.jks (tidak di-commit)
+├── docs/
+├── build.sh
+├── PRD.md
+├── PROGRESS.md
+└── CHANGELOG.md
+```
+
+Aturan dependensi: `presentation` → `domain` ← `data`. Lapisan `domain` tidak boleh mengimpor `android.*`.
+
+## Versioning & Build
+
+Versi diatur di [version.properties](version.properties):
+
+```properties
+VERSION_NAME=0.1.0
+VERSION_CODE=1
+```
+
+Saat `./build.sh` dijalankan:
+1. Membaca `version.properties`, membuat `BuildConfig.java`, dan menanam `versionCode`/`versionName` ke APK.
+2. Jika `keystore.properties` atau `tools/droidpostman.jks` belum ada, keduanya dibuat otomatis dengan password acak (`chmod 600`).
+3. Menandatangani APK memakai keystore JKS dan memverifikasi dengan `apksigner verify`.
+4. Menghasilkan `DroidPostman-v<VERSION_NAME>+<VERSION_CODE>.apk` (~61 KB) dan menyalinnya ke `~/storage/downloads/` (bila tersedia).
+
+> **Penting:** Jangan commit `tools/droidpostman.jks`, `*.keystore`, atau `keystore.properties` ke Git (sudah masuk `.gitignore`). Simpan cadangan keduanya di tempat aman agar update APK berikutnya tetap memakai signature yang sama.
+
+Prasyarat di Termux: `pkg install openjdk-21 aapt aapt2 d8 apksigner zipalign python`, lalu salin `android.jar` (Android SDK Platform API 34) ke `tools/android.jar`.
+
+```bash
+./build.sh
+```
+
+Install lewat file manager dari `Download/DroidPostman-v0.1.0+1.apk`, `termux-open`, atau `adb install`.
+
+## Dokumen
+
+- [PRD.md](PRD.md): kebutuhan produk
+- [PROGRESS.md](PROGRESS.md): status pengerjaan
+- [CHANGELOG.md](CHANGELOG.md): riwayat perubahan
+- [LICENSE](LICENSE): lisensi MIT

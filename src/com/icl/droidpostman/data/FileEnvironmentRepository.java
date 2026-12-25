@@ -1,0 +1,45 @@
+package com.icl.droidpostman.data;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import com.icl.droidpostman.domain.model.Environment;
+import com.icl.droidpostman.domain.repository.EnvironmentRepository;
+import java.io.File;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+public final class FileEnvironmentRepository extends FileRepository<Environment> implements EnvironmentRepository {
+    private static final String KEY_ACTIVE = "active_env";
+    private final SharedPreferences prefs;
+
+    public FileEnvironmentRepository(Context context, File dir) {
+        super(new File(dir, "environments.json"));
+        prefs = context.getSharedPreferences("droidpostman", Context.MODE_PRIVATE);
+    }
+
+    @Override public Environment active() {
+        String id = activeId();
+        if (id == null) return null;
+        for (Environment e : all()) if (e.id.equals(id)) return e;
+        return null;
+    }
+
+    @Override public String activeId() {
+        return prefs.getString(KEY_ACTIVE, null);
+    }
+
+    @Override public void setActive(String idOrNull) {
+        prefs.edit().putString(KEY_ACTIVE, idOrNull).apply();
+    }
+
+    @Override public void delete(String id) {
+        super.delete(id);
+        if (id.equals(activeId())) setActive(null);
+    }
+
+    @Override String idOf(Environment e) { return e.id; }
+
+    @Override JSONObject toJson(Environment e) throws JSONException { return JsonMapper.environment(e); }
+
+    @Override Environment fromJson(JSONObject o) { return JsonMapper.environment(o); }
+}
