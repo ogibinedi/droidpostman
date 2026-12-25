@@ -6,7 +6,12 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -53,12 +58,16 @@ final class RequestScreen implements Screen {
     private final TextView bodyNoneHint;
     private final LinearLayout bodyTextBox;
     private final View[] panels;
-    private final Button sendButton, prettyToggle;
+    private final Button sendButton, prettyToggle, cookiesBtn;
+    private final LinearLayout findBar;
+    private final EditText findInput;
+    private final TextView findCount;
 
     private final TextView statusBadge, meta, responseText;
     private ApiResponse lastResponse;
     private boolean headersSelected;
     private boolean prettyMode = true;
+    private String findQuery = "";
 
     private ApiRequest current = new ApiRequest();
 
@@ -155,6 +164,7 @@ final class RequestScreen implements Screen {
         followRedirects.setText("Follow HTTP redirects (301/302/303/307/308)");
         followRedirects.setTextColor(Ui.TEXT);
         followRedirects.setTextSize(13);
+        cookiesBtn = Ui.subtleButton(ctx, "Cookies (0)", v -> manageCookies());
 
         panels = new View[]{params, headers, authPanel(), bodyPanel(), optionsPanel()};
         Tabs requestTabs = new Tabs(ctx, new String[]{"Params", "Headers", "Auth", "Body", "Opts"}, this::showPanel);
@@ -185,20 +195,46 @@ final class RequestScreen implements Screen {
             renderResponse();
         });
         responseTabs.select(0, false);
+        respCard.addView(responseTabs, Ui.fillWithTop(ctx, 8));
+
         prettyToggle = Ui.subtleButton(ctx, "Pretty", v -> {
             prettyMode = !prettyMode;
             ((Button) v).setText(prettyMode ? "Pretty" : "Raw");
             renderResponse();
         });
+        findBar = Ui.row(ctx);
+        findBar.setVisibility(View.GONE);
+        findInput = Ui.input(ctx, "Find in response…");
+        findInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                findQuery = s.toString();
+                renderResponse();
+            }
+        });
+        findCount = Ui.text(ctx, "", 11, Ui.MUTED);
+        findCount.setPadding(Ui.dp(ctx, 8), 0, 0, 0);
+        findBar.addView(findInput, Ui.weight(1));
+        findBar.addView(findCount, Ui.wrap());
+
         LinearLayout respBar = Ui.row(ctx);
-        respBar.addView(responseTabs, Ui.weight(1));
-        LinearLayout.LayoutParams togLp = Ui.wrap();
-        togLp.leftMargin = Ui.dp(ctx, 6);
-        respBar.addView(prettyToggle, togLp);
-        LinearLayout.LayoutParams cpyLp = Ui.wrap();
-        cpyLp.leftMargin = Ui.dp(ctx, 6);
-        respBar.addView(Ui.subtleButton(ctx, "Copy", v -> copyBody()), cpyLp);
+        respBar.addView(prettyToggle, Ui.weight(ctx, 1, 0, 0, 4, 0));
+        respBar.addView(Ui.subtleButton(ctx, "Find", v -> {
+            boolean show = findBar.getVisibility() != View.VISIBLE;
+            findBar.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (!show) {
+                findInput.setText("");
+                findQuery = "";
+            }
+            renderResponse();
+        }), Ui.weight(ctx, 1, 4, 0, 4, 0));
+        respBar.addView(Ui.subtleButton(ctx, "Save", v -> saveResponse()),
+                Ui.weight(ctx, 1, 4, 0, 4, 0));
+        respBar.addView(Ui.subtleButton(ctx, "Copy", v -> copyBody()),
+                Ui.weight(ctx, 1, 4, 0, 0, 0));
         respCard.addView(respBar, Ui.fillWithTop(ctx, 8));
+        respCard.addView(findBar, Ui.fillWithTop(ctx, 6));
 
         HorizontalScrollView hScroll = new HorizontalScrollView(ctx);
         hScroll.setBackground(Ui.rounded(ctx, Ui.CODE_BG, Ui.LINE, 8));
@@ -345,10 +381,37 @@ final class RequestScreen implements Screen {
         l.addView(Ui.bold(ctx, "Timeout (seconds)", 12, Ui.MUTED));
         l.addView(timeoutInput, Ui.fillWithTop(ctx, 4));
         l.addView(followRedirects, Ui.fillWithTop(ctx, 10));
-        TextView hint = Ui.text(ctx, "Applies to both connect and read timeouts.", 11, Ui.MUTED);
+        l.addView(Ui.divider(ctx), Ui.fillWithTop(ctx, 10));
+        l.addView(cookiesBtn, Ui.fillWithTop(ctx, 10));
+        TextView hint = Ui.text(ctx, "Applies to both connect and read timeouts. Cookies are stored per session.", 11, Ui.MUTED);
         hint.setPadding(0, Ui.dp(ctx, 6), 0, 0);
         l.addView(hint);
         return l;
+    }
+
+    private void updateCookieCount() {
+        cookiesBtn.setText("Cookies (" + app.cookies.count() + ")");
+    }
+
+    private void manageCookies() {
+        List<String> lines = app.cookies.summary();
+        String msg = lines.isEmpty() ? "No cookies stored yet." : String.join("\n", lines);
+        TextView tv = Ui.text(ctx, msg, 12, Ui.TEXT);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTextIsSelectable(true);
+        Ui.pad(tv, 16);
+        ScrollView sv = new ScrollView(ctx);
+        sv.addView(tv);
+        new android.app.AlertDialog.Builder(ctx)
+                .setTitle("Session cookies (" + lines.size() + ")")
+                .setView(sv)
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Clear all", (d, w) -> {
+                    app.cookies.clear();
+                    updateCookieCount();
+                    Toast.makeText(ctx, "Cookies cleared", Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     private void showPanel(int index) {
@@ -380,6 +443,7 @@ final class RequestScreen implements Screen {
             main.post(() -> {
                 lastResponse = res;
                 sendButton.setEnabled(true);
+                updateCookieCount();
                 renderResponse();
             });
         });
@@ -410,21 +474,54 @@ final class RequestScreen implements Screen {
         statusBadge.setBackground(Ui.rounded(ctx, Ui.statusBg(r.code), 0, 6));
         meta.setText(r.timeMs + " ms  ·  " + formatSize(r.size));
         if (headersSelected) {
-            responseText.setText(headersText(r));
+            setResponseContent(headersText(r));
             return;
         }
         if (r.body == null || r.body.isEmpty()) {
+            findCount.setText("");
             responseText.setText("(empty body)");
             return;
         }
         if (prettyMode) {
             String pretty = JsonFormatter.pretty(r.body);
             if (pretty != null) {
-                responseText.setText(JsonHighlighter.highlight(pretty));
+                setResponseContent(JsonHighlighter.highlight(pretty));
                 return;
             }
         }
-        responseText.setText(r.body);
+        setResponseContent(r.body);
+    }
+
+    private void setResponseContent(CharSequence content) {
+        String needle = findQuery == null ? "" : findQuery.trim().toLowerCase(java.util.Locale.US);
+        if (needle.isEmpty()) {
+            findCount.setText("");
+            responseText.setText(content);
+            return;
+        }
+        SpannableStringBuilder sb = content instanceof SpannableStringBuilder
+                ? (SpannableStringBuilder) content
+                : new SpannableStringBuilder(content);
+        String hay = sb.toString().toLowerCase(java.util.Locale.US);
+        int count = 0;
+        int idx = 0;
+        while ((idx = hay.indexOf(needle, idx)) >= 0) {
+            sb.setSpan(new BackgroundColorSpan(0xFFFEF08A), idx, idx + needle.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            count++;
+            idx += needle.length();
+        }
+        findCount.setText(count == 0 ? "0" : count + " match" + (count == 1 ? "" : "es"));
+        responseText.setText(sb);
+    }
+
+    private void saveResponse() {
+        if (lastResponse == null) return;
+        String text = headersSelected ? headersText(lastResponse) : plainBodyText(lastResponse);
+        boolean isJson = !headersSelected && JsonFormatter.pretty(lastResponse.body) != null;
+        String ext = isJson ? ".json" : ".txt";
+        String mime = isJson ? "application/json" : "text/plain";
+        picker.saveFile("response" + ext, text, mime);
     }
 
     private String plainBodyText(ApiResponse r) {

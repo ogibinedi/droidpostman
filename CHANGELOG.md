@@ -4,8 +4,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
 ### Added
+- **Cookie Jar otomatis:** `CookieJar` / `InMemoryCookieJar` menyimpan dan mengirim ulang header `Cookie` per domain/path (mendukung `Domain`, `Path`, `Secure`, `Max-Age=0`), plus tombol `Cookies (N)` di tab `Opts` untuk melihat dan menghapus cookies.
+- **Pencarian di response:** tombol `Find` membuka kotak pencarian di response card dengan highlight kuning (`#FEF08A`) dan jumlah kecocokan (berfungsi di JSON ber-highlight, raw body, maupun headers).
+- **Simpan response ke file:** tombol `Save` di bar response menyimpan body/headers ke `.json` atau `.txt` lewat SAF (`FilePickerHost.saveFile`).
+- **Adaptive icon:** `res/mipmap-anydpi-v26/ic_launcher.xml` dengan layer `ic_launcher_bg.xml` dan `ic_launcher_fg.xml`.
+- Unit test `InMemoryCookieJar` ditambahkan ke `DomainTest` (total 41 assertion).
 - Menambahkan 5 screenshot UI di `docs/screenshots/` (`main.png`, `request.png`, `collection.png`, `history.png`, `env.png`) dan galeri screenshot di `README.md`.
+
+### Changed
+- `CollectionsScreen`: menyembunyikan subtitle URL duplikat ketika request tidak memiliki nama khusus.
+- `FilePickerHost.saveJsonFile` digeneralisasi menjadi `saveFile(name, content, mimeType)` untuk dipakai bersama oleh export collection, export environment, dan simpan response (DRY).
+- Versi dinaikkan ke `0.3.0` (`versionCode=3`) di `version.properties` dan `AndroidManifest.xml`.
 
 ## [0.2.0] - 2026-12-25
 

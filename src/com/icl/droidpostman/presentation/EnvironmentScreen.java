@@ -172,7 +172,7 @@ final class EnvironmentScreen implements Screen {
                     if (which < 2) {
                         String filename = env.name.replaceAll("[^a-zA-Z0-9._-]+", "_")
                                 + ".postman_environment.json";
-                        picker.saveJsonFile(filename, json);
+                        picker.saveFile(filename, json, "application/json");
                     } else {
                         ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                         cm.setPrimaryClip(ClipData.newPlainText(env.name, json));

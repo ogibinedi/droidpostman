@@ -120,11 +120,11 @@ public class MainActivity extends Activity implements FilePickerHost {
         startActivityForResult(i, REQ_OPEN_JSON);
     }
 
-    @Override public void saveJsonFile(String suggestedName, String content) {
+    @Override public void saveFile(String suggestedName, String content, String mimeType) {
         pendingJsonWrite = content;
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/json");
+        i.setType(mimeType);
         i.putExtra(Intent.EXTRA_TITLE, suggestedName);
         startActivityForResult(i, REQ_SAVE_JSON);
     }
@@ -157,7 +157,7 @@ public class MainActivity extends Activity implements FilePickerHost {
             try (OutputStream os = getContentResolver().openOutputStream(uri)) {
                 if (os == null) throw new IllegalStateException("Cannot open output stream");
                 os.write(text.getBytes(StandardCharsets.UTF_8));
-                Toast.makeText(this, "Collection exported", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "File saved", Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
                 Toast.makeText(this, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }

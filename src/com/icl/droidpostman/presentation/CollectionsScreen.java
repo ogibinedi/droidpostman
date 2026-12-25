@@ -136,7 +136,9 @@ final class CollectionsScreen implements Screen {
         for (ApiRequest r : c.requests) {
             if (!colMatch && !matchesRequest(r)) continue;
             card.addView(Ui.divider(ctx));
-            card.addView(Ui.requestRow(ctx, r.method, r.displayName(), r.url,
+            String title = r.displayName();
+            String subtitle = title.equals(r.url) ? null : r.url;
+            card.addView(Ui.requestRow(ctx, r.method, title, subtitle,
                     v -> opener.accept(r.copy()),
                     v -> {
                         ApiRequest dup = r.copy();
@@ -200,7 +202,7 @@ final class CollectionsScreen implements Screen {
         Dialogs.choices(ctx, "Export \"" + c.name + "\"",
                 new String[]{"Save as JSON file", "Copy JSON to clipboard"}, which -> {
                     if (which == 0) {
-                        picker.saveJsonFile(filename, json);
+                        picker.saveFile(filename, json, "application/json");
                     } else {
                         ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                         cm.setPrimaryClip(ClipData.newPlainText(c.name, json));

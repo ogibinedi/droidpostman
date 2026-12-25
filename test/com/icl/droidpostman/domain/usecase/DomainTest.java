@@ -1,11 +1,14 @@
 package com.icl.droidpostman.domain.usecase;
 
+import com.icl.droidpostman.data.InMemoryCookieJar;
 import com.icl.droidpostman.domain.model.ApiRequest;
 import com.icl.droidpostman.domain.model.AuthType;
 import com.icl.droidpostman.domain.model.BodyType;
 import com.icl.droidpostman.domain.model.Environment;
 import com.icl.droidpostman.domain.model.KeyValue;
 import com.icl.droidpostman.domain.model.PreparedRequest;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Objects;
 
 public final class DomainTest {
@@ -28,6 +31,7 @@ public final class DomainTest {
         testVariablesAndAssembly();
         testInsecureAuthCheck();
         testCurlRoundTrip();
+        testCookieJar();
         System.out.println("PASS: " + passed + " domain assertions");
     }
 
@@ -136,5 +140,26 @@ public final class DomainTest {
 
         String built = new CurlBuilder().build(new RequestAssembler().assemble(parsed));
         ok(built.contains("curl -X POST") && built.contains("Bearer mytok") && built.contains("--data-raw"), "curl builder");
+    }
+
+    private static void testCookieJar() {
+        InMemoryCookieJar jar = new InMemoryCookieJar();
+        jar.saveFrom("https://api.example.com/auth/login", Arrays.asList(
+                "sid=xyz123; Path=/; Secure",
+                "scoped=1; Path=/auth",
+                "shared=yes; Domain=.example.com; Path=/"));
+        eq(jar.count(), 3, "cookie count after login");
+        eq(jar.headerFor("https://api.example.com/auth/me"), "sid=xyz123; scoped=1; shared=yes", "https auth path");
+        eq(jar.headerFor("https://api.example.com/tasks"), "sid=xyz123; shared=yes", "https root path");
+        eq(jar.headerFor("http://api.example.com/tasks"), "shared=yes", "http omits Secure cookie");
+        eq(jar.headerFor("https://sub.example.com/tasks"), "shared=yes", "subdomain gets Domain cookie");
+        eq(jar.headerFor("https://other.org/tasks"), null, "other domain gets nothing");
+
+        jar.saveFrom("https://api.example.com/auth/logout",
+                Collections.singletonList("sid=; Path=/; Max-Age=0"));
+        eq(jar.count(), 2, "Max-Age=0 deletes cookie");
+
+        jar.clear();
+        eq(jar.count(), 0, "clear removes all cookies");
     }
 }

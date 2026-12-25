@@ -1,5 +1,6 @@
 package com.icl.droidpostman.data;
 
+import com.icl.droidpostman.domain.gateway.CookieJar;
 import com.icl.droidpostman.domain.gateway.FileSource;
 import com.icl.droidpostman.domain.gateway.HttpGateway;
 import com.icl.droidpostman.domain.model.ApiResponse;
@@ -20,9 +21,11 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
     private static final int MAX_BYTES = 5 * 1024 * 1024;
     private static final int MAX_REDIRECTS = 10;
     private final FileSource files;
+    private final CookieJar cookies;
 
-    public HttpUrlConnectionGateway(FileSource files) {
+    public HttpUrlConnectionGateway(FileSource files, CookieJar cookies) {
         this.files = files;
+        this.cookies = cookies;
     }
 
     @Override public ApiResponse execute(PreparedRequest req) {
@@ -39,7 +42,15 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
                 conn.setReadTimeout(req.timeoutMs);
                 conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod(method);
-                for (KeyValue h : req.headers) conn.setRequestProperty(h.key, h.value);
+                boolean hasCookieHeader = false;
+                for (KeyValue h : req.headers) {
+                    if (h.key.equalsIgnoreCase("Cookie")) hasCookieHeader = true;
+                    conn.setRequestProperty(h.key, h.value);
+                }
+                if (!hasCookieHeader && cookies != null) {
+                    String cookieHeader = cookies.headerFor(currentUrl);
+                    if (cookieHeader != null) conn.setRequestProperty("Cookie", cookieHeader);
+                }
 
                 if (sendBody && req.multipart != null) {
                     writeMultipart(conn, req.multipart);
@@ -53,6 +64,14 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
                 }
 
                 int code = conn.getResponseCode();
+                Map<String, List<String>> respHeaders = conn.getHeaderFields();
+                if (cookies != null) {
+                    for (Map.Entry<String, List<String>> e : respHeaders.entrySet()) {
+                        if (e.getKey() != null && e.getKey().equalsIgnoreCase("Set-Cookie")) {
+                            cookies.saveFrom(currentUrl, e.getValue());
+                        }
+                    }
+                }
                 String location = conn.getHeaderField("Location");
                 if (req.followRedirects && isRedirect(code) && location != null && !location.isEmpty()) {
                     if (hops == MAX_REDIRECTS) {
@@ -71,7 +90,7 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
                 ApiResponse res = new ApiResponse();
                 res.code = code;
                 res.message = conn.getResponseMessage() == null ? "" : conn.getResponseMessage();
-                for (Map.Entry<String, List<String>> e : conn.getHeaderFields().entrySet()) {
+                for (Map.Entry<String, List<String>> e : respHeaders.entrySet()) {
                     if (e.getKey() == null) continue;
                     res.headers.add(new KeyValue(e.getKey(), joinValues(e.getValue()), true));
                 }

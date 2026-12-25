@@ -42,6 +42,10 @@ Developer backend dan mobile yang ingin memverifikasi API di perangkat.
 | F19 | Import/Export Environment JSON (opsi exclude secrets) | P1 | v0.2.0 |
 | F20 | Search/filter di Collections & History, duplicate request di Collections | P1 | v0.2.0 |
 | F21 | Test suite JVM permanen (`test/`, `scripts/test.sh`) & GitHub Actions CI | P1 | v0.2.0 |
+| F22 | Cookie Jar otomatis per sesi (domain, path, Secure, Max-Age=0, lihat & hapus) | P1 | v0.3.0 |
+| F23 | Pencarian teks di body/headers response (highlight + jumlah kecocokan) | P1 | v0.3.0 |
+| F24 | Simpan response body/headers ke file `.json`/`.txt` via SAF | P1 | v0.3.0 |
+| F25 | Adaptive launcher icon (`mipmap-anydpi-v26`) | P2 | v0.3.0 |
 
 ## 6. Kebutuhan non-fungsional
 - Ukuran APK di bawah 200 KB (v0.1.0: 61 KB).
