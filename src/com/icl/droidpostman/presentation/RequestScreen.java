@@ -15,6 +15,7 @@ import android.text.Spanned;
 import android.text.TextWatcher;
 import android.text.style.BackgroundColorSpan;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebResourceRequest;
@@ -606,12 +607,24 @@ final class RequestScreen implements Screen {
             box.addView(Ui.divider(ctx));
 
             previewWebView = new WebView(ctx);
+            previewWebView.setVerticalScrollBarEnabled(true);
+            previewWebView.setOnTouchListener((v, event) -> {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                return false;
+            });
             WebSettings s = previewWebView.getSettings();
             s.setAllowFileAccess(false);
             s.setAllowContentAccess(false);
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             s.setLoadWithOverviewMode(true);
             s.setUseWideViewPort(true);
+            s.setBuiltInZoomControls(true);
+            s.setDisplayZoomControls(false);
             if (fullPreview) {
                 s.setJavaScriptEnabled(true);
                 s.setDomStorageEnabled(true);
@@ -631,7 +644,7 @@ final class RequestScreen implements Screen {
             String baseUrl = fullPreview && r.url != null && !r.url.isEmpty() ? r.url : null;
             previewWebView.loadDataWithBaseURL(baseUrl, r.body, "text/html", "UTF-8", null);
             box.addView(previewWebView, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 360)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 460)));
             previewHost.addView(box, Ui.fill());
             return;
         }

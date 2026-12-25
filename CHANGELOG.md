@@ -4,6 +4,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
+### Fixed
+- Memperbaiki scroll pada tab `Preview` HTML (`WebView` di dalam `ScrollView` luar) dengan `requestDisallowInterceptTouchEvent(true)` agar halaman panjang bisa di-scroll ke bawah maupun ke samping dengan mulus baik di mode `SANDBOX` maupun `FULL PREVIEW`.
+
+### Changed
+- Tinggi viewport preview HTML ditingkatkan dari `360dp` ke `460dp`, scrollbar vertikal diaktifkan, dan pinch-to-zoom diaktifkan tanpa tombol zoom mengambang.
+- Versi dinaikkan ke `0.5.1` (`versionCode=7`) di `version.properties` dan `AndroidManifest.xml`.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

@@ -1,6 +1,6 @@
 # DroidPostman
 
-[![Release](https://img.shields.io/badge/release-v0.5.0%2B6-D84E1B?style=flat-square)](https://github.com/ogibinedi/droidpostman/releases/tag/v0.5.0)
+[![Release](https://img.shields.io/badge/release-v0.5.1%2B7-D84E1B?style=flat-square)](https://github.com/ogibinedi/droidpostman/releases/tag/v0.5.1)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--34)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/ogibinedi/droidpostman)
 [![Java](https://img.shields.io/badge/Java-11%20pure-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://github.com/ogibinedi/droidpostman)
 [![Architecture](https://img.shields.io/badge/architecture-Clean%20%2B%20DRY-1E2430?style=flat-square)](https://github.com/ogibinedi/droidpostman)
@@ -11,13 +11,13 @@
 
 Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa AndroidX, tanpa Kotlin, tanpa library pihak ketiga), memakai **Clean Architecture** dan prinsip **DRY**. APK dibangun langsung di Termux dengan `aapt2` + `javac` + `d8`, jadi ukurannya tetap sangat kecil (~81 KB).
 
-[![Download Latest APK](https://img.shields.io/badge/Download_APK-v0.5.0%2B6_(81_KB)-D84E1B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ogibinedi/droidpostman/releases/latest/download/DroidPostman-v0.5.0+6.apk)
+[![Download Latest APK](https://img.shields.io/badge/Download_APK-v0.5.1%2B7_(81_KB)-D84E1B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ogibinedi/droidpostman/releases/latest/download/DroidPostman-v0.5.1+7.apk)
 &nbsp;
 [![All Releases](https://img.shields.io/badge/All_Releases-GitHub-1E2430?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ogibinedi/droidpostman/releases)
 
 - Package: `com.icl.droidpostman`
 - Repository: `https://github.com/ogibinedi/droidpostman`
-- Versi aplikasi: **0.5.0** (build `6`, lihat [CHANGELOG.md](CHANGELOG.md))
+- Versi aplikasi: **0.5.1** (build `7`, lihat [CHANGELOG.md](CHANGELOG.md))
 - Author: **Igoy Creative Lab.**
 - Lisensi: [MIT](LICENSE)
 
@@ -92,8 +92,8 @@ Aturan dependensi: `presentation` → `domain` ← `data`. Lapisan `domain` tida
 Versi diatur di [version.properties](version.properties):
 
 ```properties
-VERSION_NAME=0.5.0
-VERSION_CODE=6
+VERSION_NAME=0.5.1
+VERSION_CODE=7
 ```
 
 Saat `./build.sh` dijalankan:
@@ -111,7 +111,7 @@ bash scripts/test.sh   # test JVM lapisan domain
 ./build.sh             # compile, sign JKS, dan salin APK ke Downloads
 ```
 
-Install lewat file manager dari `Download/DroidPostman-v0.5.0+6.apk`, `termux-open`, atau `adb install`.
+Install lewat file manager dari `Download/DroidPostman-v0.5.1+7.apk`, `termux-open`, atau `adb install`.
 
 ## Contoh API untuk Pengujian
 
