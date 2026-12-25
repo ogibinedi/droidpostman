@@ -64,7 +64,9 @@ Bentuk respons: `{ "data": ..., "meta": { total, limit, offset } }`. Error: `{ "
 
 ## Skenario uji di DroidPostman
 
-Aplikasi berjalan di HP yang sama, jadi pakai `http://localhost:3000`.
+Panduan lengkap langkah demi langkah (setup Environment, semua perintah `GET`/`POST`/`PUT`/`PATCH`/`DELETE` + cURL siap import, validasi `400`, dan Bearer auth) ada di [CRUD_GUIDE.md](CRUD_GUIDE.md).
+
+Ringkasnya, karena aplikasi berjalan di HP yang sama, pakai `http://localhost:3000`.
 
 1. GET `localhost:3000/api/tasks` lalu tambah param `status=todo` dan `limit=2`.
 2. POST `/api/tasks`, body JSON `{"title":"Dari HP","priority":3}`, harus 201.

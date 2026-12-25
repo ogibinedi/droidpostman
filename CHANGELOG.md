@@ -4,6 +4,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+### Added
+- Menambahkan panduan penggunaan CRUD lengkap di `examples/restapi-lab/CRUD_GUIDE.md` (setup environment, `GET`/`POST`/`PUT`/`PATCH`/`DELETE`, validasi `400`, Bearer auth, cURL siap import, dan tabel status code) beserta tautan dari README.
+
 ## [0.5.1] - 2026-12-25
 
 ### Fixed

@@ -117,6 +117,8 @@ Install lewat file manager dari `Download/DroidPostman-v0.5.1+7.apk`, `termux-op
 
 Folder [examples/restapi-lab](examples/restapi-lab/README.md) berisi monorepo TypeScript (`Hono` + `SQLite` `node:sqlite` + `Vite` + `Bootstrap 5` + `Font Awesome`) dengan operasi CRUD lengkap untuk langsung diuji dari DroidPostman (`http://localhost:3000/api/tasks`) maupun browser (`http://localhost:5173`).
 
+Panduan lengkap uji CRUD (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, validasi, Bearer auth, dan cURL siap import) ada di [examples/restapi-lab/CRUD_GUIDE.md](examples/restapi-lab/CRUD_GUIDE.md).
+
 ```bash
 cd examples/restapi-lab
 npm install
