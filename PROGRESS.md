@@ -47,8 +47,7 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] Build APK `DroidPostman-v0.6.0+8.apk` sukses (81 KB)
 - [x] `apksigner verify` lolos (JKS `CN=DroidPostman, O=Igoy Creative Lab., C=ID`)
 - [x] `aapt2 dump badging` mengonfirmasi `com.icl.droidpostman`, `versionCode='8'`, `versionName='0.6.0'`, `REQUEST_INSTALL_PACKAGES`
-- [x] Uji install & jalan di perangkat (v0.3.0+3, ~69 KB, tanpa error)
-- [ ] Uji manual migrasi enkripsi secret & in-app update ke v0.6.0 di perangkat
+- [x] Uji install & update in-app di perangkat (v0.6.0+8, ~81 KB, berjalan baik tanpa error)
 
 ## Catatan
 - Repository GitHub: `git@github.com:ogibinedi/droidpostman.git` (SHA-256). Tag release di-push manual selama kuota GitHub Actions belum reset (awal Jan 2027).
