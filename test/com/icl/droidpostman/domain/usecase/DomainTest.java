@@ -34,6 +34,7 @@ public final class DomainTest {
         testCurlRoundTrip();
         testCookieJar();
         testResponseDetection();
+        testVersionComparator();
         System.out.println("PASS: " + passed + " domain assertions");
     }
 
@@ -185,5 +186,16 @@ public final class DomainTest {
         json.headers.add(new KeyValue("Content-Type", "application/json", true));
         json.body = "{\"ok\":true}";
         ok(!json.isImage() && !json.isHtml(), "json is neither image nor html");
+    }
+
+    private static void testVersionComparator() {
+        eq(VersionComparator.normalize("v0.5.0+6"), "0.5.0", "normalize tag with build");
+        eq(VersionComparator.parseBuildCode("DroidPostman-v0.5.0+6.apk"), 6, "parseBuildCode apk name");
+        eq(VersionComparator.parseBuildCode("DroidPostman.apk"), 0, "parseBuildCode missing");
+        ok(VersionComparator.isNewer("0.5.0", 6, "0.4.1", 5), "minor bump newer");
+        ok(VersionComparator.isNewer("v1.0.0", 0, "0.9.9", 10), "major bump newer without build");
+        ok(VersionComparator.isNewer("0.4.1", 6, "0.4.1", 5), "same semver higher build newer");
+        ok(!VersionComparator.isNewer("0.4.1", 5, "0.4.1", 5), "equal version not newer");
+        ok(!VersionComparator.isNewer("0.4.0", 4, "0.4.1", 5), "older version not newer");
     }
 }

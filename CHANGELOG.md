@@ -4,6 +4,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
+### Added
+- **In-app Update Checker & Installer** di dialog `About`:
+  - `AppUpdate`, `UpdateChecker`, `VersionComparator` (perbandingan SemVer + suffix `+build`).
+  - `GitHubUpdateChecker` mengecek rilis terbaru dari `repos/ogibinedi/droidpostman/releases/latest`.
+  - `ApkDownloader` mengunduh APK khusus lewat `https://` (batas 20 MB, progres persen, dan validasi magic bytes ZIP/APK `PK\x03\x04`).
+  - `ApkFileProvider` (`ContentProvider` read-only bawaan tanpa AndroidX, `exported="false"`, canonical path check khusus `cacheDir/updates/*.apk`) dan izin `REQUEST_INSTALL_PACKAGES` untuk langsung memicu installer Android.
+  - Jika izin "install unknown apps" belum aktif, otomatis membuka halaman pengaturan aplikasi lalu siap di-install dengan satu ketukan.
+- Unit test `VersionComparator` di `DomainTest` (total 54 assertion).
+
+### Changed
+- Versi dinaikkan ke `0.5.0` (`versionCode=6`) di `version.properties` dan `AndroidManifest.xml`.
+
 ## [0.4.1] - 2026-12-25
 
 ### Added

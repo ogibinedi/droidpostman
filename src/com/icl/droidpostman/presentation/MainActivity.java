@@ -58,7 +58,7 @@ public class MainActivity extends Activity implements FilePickerHost {
         envLp.rightMargin = Ui.dp(this, 8);
         header.addView(envChip, envLp);
 
-        header.addView(Ui.chip(this, "About", v -> Dialogs.about(this)), Ui.wrap());
+        header.addView(Ui.chip(this, "About", v -> Dialogs.about(this, app)), Ui.wrap());
 
         requestScreen = new RequestScreen(this, app, this, this::updateEnvChip);
         screens = new Screen[]{
