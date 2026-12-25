@@ -49,6 +49,15 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] `aapt2 dump badging` mengonfirmasi `com.icl.droidpostman`, `versionCode='8'`, `versionName='0.6.0'`, `REQUEST_INSTALL_PACKAGES`
 - [x] Uji install & update in-app di perangkat (v0.6.0+8, ~81 KB, berjalan baik tanpa error)
 
+## Milestone Berikutnya (Backlog v0.7.0+)
+- [ ] Dukungan proxy HTTP/HTTPS & custom CA / opsi self-signed SSL untuk server staging
+- [ ] Persistent Cookie Jar (opsional simpan antar sesi)
+- [ ] Export/import Environment langsung terenkripsi dengan passphrase opsional
+- [ ] Folder bersarang penuh saat import/export Postman Collection v2.1
+- [ ] Collection Runner sederhana & assertion status/JSON path
+- [ ] Multi-tab request & OAuth 2.0 flow
+- [ ] Flavor rilis Play Store terpisah (tanpa `REQUEST_INSTALL_PACKAGES` + target API terbaru)
+
 ## Catatan
 - Repository GitHub: `git@github.com:ogibinedi/droidpostman.git` (SHA-256). Tag release di-push manual selama kuota GitHub Actions belum reset (awal Jan 2027).
 - Ukuran APK: v0.1.0+1 = 61 KB, v0.2.0+2 = 65 KB, v0.3.0+3 = 69 KB, v0.4.0+4 = 73 KB, v0.4.1+5 = 73 KB, v0.5.0+6 = 81 KB, v0.5.1+7 = 81 KB, v0.6.0+8 = 81 KB.
