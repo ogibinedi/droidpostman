@@ -4,6 +4,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-25
+
+### Fixed
+- `RequestAssembler.maskSecrets` kini memakai possessive quantifier `(?:[^"\\]++|\\.)*+` untuk mencegah `StackOverflowError` pada nilai secret JSON yang sangat panjang, serta mencocokkan awal teks (`^|[?&]`) agar secret di awal body teks seperti `password=abc&user=x` ikut ter-mask saat export `exclude secrets`.
+
+### Changed
+- Test suite diperluas menjadi **117 assertion** (`90` domain + `27` HTTP gateway).
+- Versi dinaikkan ke `0.6.3` (`versionCode=11`) di `version.properties` dan `AndroidManifest.xml`.
+
 ## [0.6.2] - 2026-12-25
 
 ### Security

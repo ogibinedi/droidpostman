@@ -79,8 +79,8 @@ public final class RequestAssembler {
     public static String maskSecrets(String text) {
         if (text == null) return null;
         return text
-                .replaceAll("(?i)(\"(?:" + SECRET_FIELDS + ")\"\\s*:\\s*\")(?:\\\\.|[^\"\\\\])*(\")", "$1$2")
-                .replaceAll("(?i)([?&](?:" + SECRET_FIELDS + ")=)[^&#\\s]*", "$1");
+                .replaceAll("(?i)(\"(?:" + SECRET_FIELDS + ")\"\\s*:\\s*\")(?:[^\"\\\\]++|\\\\.)*+(\")", "$1$2")
+                .replaceAll("(?i)((?:^|[?&])(?:" + SECRET_FIELDS + ")=)[^&#\\s]*", "$1");
     }
 
     /** True when auth credentials would be sent over unencrypted HTTP to a non-local host. */

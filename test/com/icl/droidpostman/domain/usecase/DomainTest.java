@@ -180,6 +180,11 @@ public final class DomainTest {
                 "{\"user\":\"igoy\",\"password\":\"\",\"token\":\"\"}", "mask JSON body secrets");
         eq(RequestAssembler.maskSecrets("https://api.example.com/items?api_key=xyz&page=2#top"),
                 "https://api.example.com/items?api_key=&page=2#top", "mask URL query secrets");
+        String longToken = new String(new char[200000]).replace('\0', 'a');
+        eq(RequestAssembler.maskSecrets("{\"token\":\"" + longToken + "\"}"),
+                "{\"token\":\"\"}", "mask very long secret without stack overflow");
+        eq(RequestAssembler.maskSecrets("password=abc&user=x"),
+                "password=&user=x", "mask secret at start of text body");
     }
 
     private static void testCurlRoundTrip() {
