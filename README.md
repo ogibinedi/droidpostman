@@ -1,6 +1,6 @@
 # DroidPostman
 
-[![Release](https://img.shields.io/badge/release-v0.4.0%2B4-D84E1B?style=flat-square)](https://github.com/ogibinedi/droidpostman/releases/tag/v0.4.0)
+[![Release](https://img.shields.io/badge/release-v0.4.1%2B5-D84E1B?style=flat-square)](https://github.com/ogibinedi/droidpostman/releases/tag/v0.4.1)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--34)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/ogibinedi/droidpostman)
 [![Java](https://img.shields.io/badge/Java-11%20pure-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://github.com/ogibinedi/droidpostman)
 [![Architecture](https://img.shields.io/badge/architecture-Clean%20%2B%20DRY-1E2430?style=flat-square)](https://github.com/ogibinedi/droidpostman)
@@ -11,13 +11,13 @@
 
 Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa AndroidX, tanpa Kotlin, tanpa library pihak ketiga), memakai **Clean Architecture** dan prinsip **DRY**. APK dibangun langsung di Termux dengan `aapt2` + `javac` + `d8`, jadi ukurannya tetap sangat kecil (~73 KB).
 
-[![Download Latest APK](https://img.shields.io/badge/Download_APK-v0.4.0%2B4_(73_KB)-D84E1B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ogibinedi/droidpostman/releases/latest/download/DroidPostman-v0.4.0+4.apk)
+[![Download Latest APK](https://img.shields.io/badge/Download_APK-v0.4.1%2B5_(73_KB)-D84E1B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ogibinedi/droidpostman/releases/latest/download/DroidPostman-v0.4.1+5.apk)
 &nbsp;
 [![All Releases](https://img.shields.io/badge/All_Releases-GitHub-1E2430?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ogibinedi/droidpostman/releases)
 
 - Package: `com.icl.droidpostman`
 - Repository: `https://github.com/ogibinedi/droidpostman`
-- Versi aplikasi: **0.4.0** (build `4`, lihat [CHANGELOG.md](CHANGELOG.md))
+- Versi aplikasi: **0.4.1** (build `5`, lihat [CHANGELOG.md](CHANGELOG.md))
 - Author: **Igoy Creative Lab.**
 - Lisensi: [MIT](LICENSE)
 
@@ -33,7 +33,7 @@ Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa A
 - **Auth**: Bearer Token, Basic Auth, API Key (nilai secret otomatis disamarkan dengan toggle `Show secret value`, plus peringatan konfirmasi sebelum mengirim auth lewat `http://` non-lokal)
 - **Opsi request**: timeout koneksi/baca per request (detik), toggle follow HTTP redirect (301/302/303/307/308), dan **Cookie Jar** otomatis per sesi (lihat & hapus cookies dari tab `Opts`)
 - **cURL**: impor request dari perintah cURL (`Import cURL`) dan salin request sebagai perintah cURL (`Copy cURL`, variabel environment sudah disubstitusi)
-- **Response viewer**: badge status berwarna, waktu (ms), ukuran, tab `Body`/`Headers`/`Preview` (preview HTML ter-sandbox tanpa JavaScript & jaringan eksternal, serta preview gambar `image/*` lengkap dengan resolusi px), toggle `Pretty`/`Raw`, pencarian teks di body/headers (`Find`, highlight kuning + jumlah kecocokan), simpan response ke file `.json`/`.html`/`.txt`/gambar biner (`Save` via SAF), formatter JSON khusus (urutan key & escaped slash terjaga), syntax highlighting JSON bergaya Postman Light di panel putih, dan salin body/headers
+- **Response viewer**: badge status berwarna, waktu (ms), ukuran, tab `Body`/`Headers`/`Preview` (preview HTML default `SANDBOX` aman tanpa JS/jaringan, dengan toggle switch opt-in `Full` ber-guardrail konfirmasi untuk memuat CSS/JS memakai final URL sebagai `baseURL`; serta preview gambar `image/*` lengkap dengan resolusi px), toggle `Pretty`/`Raw`, pencarian teks di body/headers (`Find`, highlight kuning + jumlah kecocokan), simpan response ke file `.json`/`.html`/`.txt`/gambar biner (`Save` via SAF), formatter JSON khusus (urutan key & escaped slash terjaga), syntax highlighting JSON bergaya Postman Light di panel putih, dan salin body/headers
 - **Collections**: buat, rename, duplicate, cari/filter, hapus collection; impor & ekspor format **Postman Collection v2.1** (via file JSON atau copy/paste)
 - **History**: otomatis menyimpan maks. 100 request terakhir, cari/filter URL atau method, hapus satu atau semua
 - **Environment variables**: banyak environment, satu aktif, substitusi `{{nama_variabel}}` di URL, params, headers, auth, body, dan form/multipart text; tandai variabel sebagai secret (`Key`/`Txt`), serta import/export Environment JSON (opsi menyertakan atau mengecualikan secret)
@@ -92,8 +92,8 @@ Aturan dependensi: `presentation` → `domain` ← `data`. Lapisan `domain` tida
 Versi diatur di [version.properties](version.properties):
 
 ```properties
-VERSION_NAME=0.4.0
-VERSION_CODE=4
+VERSION_NAME=0.4.1
+VERSION_CODE=5
 ```
 
 Saat `./build.sh` dijalankan:
@@ -111,7 +111,7 @@ bash scripts/test.sh   # test JVM lapisan domain
 ./build.sh             # compile, sign JKS, dan salin APK ke Downloads
 ```
 
-Install lewat file manager dari `Download/DroidPostman-v0.4.0+4.apk`, `termux-open`, atau `adb install`.
+Install lewat file manager dari `Download/DroidPostman-v0.4.1+5.apk`, `termux-open`, atau `adb install`.
 
 ## Contoh API untuk Pengujian
 

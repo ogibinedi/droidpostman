@@ -1,6 +1,6 @@
 # Progress
 
-Terakhir diperbarui: 2026-12-25 (v0.4.0+4)
+Terakhir diperbarui: 2026-12-25 (v0.4.1+5)
 
 Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 
@@ -8,7 +8,7 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] Cek toolchain Termux (aapt2, javac, d8, zipalign, apksigner tersedia)
 - [x] Salin `android.jar` ke `tools/` (ter-gitignore)
 - [x] Package ID `com.icl.droidpostman`
-- [x] Versioning tunggal lewat `version.properties` (`0.4.0` / build `4`) + auto-generate `BuildConfig.java`
+- [x] Versioning tunggal lewat `version.properties` (`0.4.1` / build `5`) + auto-generate `BuildConfig.java`
 - [x] Signing keystore JKS (`tools/droidpostman.jks` + `keystore.properties`, ter-gitignore) + `keystore.properties.example`
 - [x] Lisensi MIT (`LICENSE`, author: `Igoy Creative Lab.`)
 - [x] `build.sh` menyalin APK ke `~/storage/downloads/`
@@ -42,12 +42,12 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 
 ## Verifikasi
 - [x] Test JVM permanen (`scripts/test.sh` → 46 assertion lulus, termasuk `InMemoryCookieJar` & deteksi HTML/gambar)
-- [x] Build APK `DroidPostman-v0.4.0+4.apk` sukses (73 KB)
+- [x] Build APK `DroidPostman-v0.4.1+5.apk` sukses (73 KB)
 - [x] `apksigner verify` lolos (JKS `CN=DroidPostman, O=Igoy Creative Lab., C=ID`)
-- [x] `aapt2 dump badging` mengonfirmasi `com.icl.droidpostman`, `versionCode='4'`, `versionName='0.4.0'`
+- [x] `aapt2 dump badging` mengonfirmasi `com.icl.droidpostman`, `versionCode='5'`, `versionName='0.4.1'`
 - [x] Uji install & jalan di perangkat (v0.3.0+3, ~69 KB, tanpa error)
-- [ ] Uji manual tab Preview HTML & gambar v0.4.0 di perangkat
+- [ ] Uji manual toggle `Full` preview HTML (CSS/JS) di perangkat
 
 ## Catatan
 - Repository GitHub: `git@github.com:ogibinedi/droidpostman.git` (SHA-256). Tag release di-push manual selama kuota GitHub Actions belum reset (awal Jan 2027).
-- Ukuran APK: v0.1.0+1 = 61 KB, v0.2.0+2 = 65 KB, v0.3.0+3 = 69 KB, v0.4.0+4 = 73 KB.
+- Ukuran APK: v0.1.0+1 = 61 KB, v0.2.0+2 = 65 KB, v0.3.0+3 = 69 KB, v0.4.0+4 = 73 KB, v0.4.1+5 = 73 KB.

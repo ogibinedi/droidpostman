@@ -17,8 +17,10 @@ import android.text.style.BackgroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -29,6 +31,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.icl.droidpostman.di.AppContainer;
@@ -76,6 +79,7 @@ final class RequestScreen implements Screen {
     private ApiResponse lastResponse;
     private int respTab;
     private boolean prettyMode = true;
+    private boolean fullPreview;
     private String findQuery = "";
 
     private ApiRequest current = new ApiRequest();
@@ -448,6 +452,7 @@ final class RequestScreen implements Screen {
     }
 
     private void dispatchSend(final ApiRequest req) {
+        fullPreview = false;
         sendButton.setEnabled(false);
         statusBadge.setText("WAIT");
         statusBadge.setTextColor(Ui.INFO);
@@ -466,6 +471,7 @@ final class RequestScreen implements Screen {
     }
 
     private void resetResponseView() {
+        fullPreview = false;
         statusBadge.setText("IDLE");
         statusBadge.setTextColor(Ui.MUTED);
         statusBadge.setBackground(Ui.rounded(ctx, Ui.SURFACE, Ui.LINE, 6));
@@ -558,18 +564,75 @@ final class RequestScreen implements Screen {
             return;
         }
         if (r.isHtml()) {
+            LinearLayout box = Ui.column(ctx);
+            LinearLayout bar = Ui.row(ctx);
+            bar.setBackgroundColor(fullPreview ? Ui.WARN_SOFT : Ui.SURFACE);
+            Ui.pad(bar, 10, 6);
+            TextView modeBadge = Ui.badge(ctx,
+                    fullPreview ? "FULL PREVIEW" : "SANDBOX",
+                    fullPreview ? Ui.WARN : Ui.OK,
+                    fullPreview ? Ui.CARD : Ui.OK_SOFT);
+            bar.addView(modeBadge, Ui.wrap());
+            TextView modeHint = Ui.text(ctx,
+                    fullPreview ? "  CSS/JS enabled" : "  CSS/JS blocked",
+                    11, Ui.MUTED);
+            bar.addView(modeHint, Ui.weight(1));
+
+            Switch toggle = new Switch(ctx);
+            toggle.setChecked(fullPreview);
+            toggle.setText("Full ");
+            toggle.setTextColor(Ui.TEXT);
+            toggle.setTextSize(12);
+            toggle.setOnCheckedChangeListener((btn, checked) -> {
+                if (checked && !fullPreview) {
+                    new android.app.AlertDialog.Builder(ctx)
+                            .setTitle("Enable full preview?")
+                            .setMessage("This loads external CSS/images and executes JavaScript from this response. "
+                                    + "Only enable for trusted URLs. Local file access remains disabled.")
+                            .setPositiveButton("Enable", (d, w) -> {
+                                fullPreview = true;
+                                renderPreview(r);
+                            })
+                            .setNegativeButton("Cancel", (d, w) -> btn.setChecked(false))
+                            .setOnCancelListener(d -> btn.setChecked(false))
+                            .show();
+                } else if (!checked && fullPreview) {
+                    fullPreview = false;
+                    renderPreview(r);
+                }
+            });
+            bar.addView(toggle, Ui.wrap());
+            box.addView(bar, Ui.fill());
+            box.addView(Ui.divider(ctx));
+
             previewWebView = new WebView(ctx);
             WebSettings s = previewWebView.getSettings();
-            // Sandboxed preview: no JS, no file/content access, no external network loads.
-            s.setJavaScriptEnabled(false);
             s.setAllowFileAccess(false);
             s.setAllowContentAccess(false);
-            s.setBlockNetworkLoads(true);
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             s.setLoadWithOverviewMode(true);
             s.setUseWideViewPort(true);
-            previewWebView.loadDataWithBaseURL(null, r.body, "text/html", "UTF-8", null);
-            previewHost.addView(previewWebView, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 320)));
+            if (fullPreview) {
+                s.setJavaScriptEnabled(true);
+                s.setDomStorageEnabled(true);
+                s.setBlockNetworkLoads(false);
+            } else {
+                s.setJavaScriptEnabled(false);
+                s.setDomStorageEnabled(false);
+                s.setBlockNetworkLoads(true);
+            }
+            previewWebView.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                    String scheme = req.getUrl() != null ? req.getUrl().getScheme() : "";
+                    if ("file".equalsIgnoreCase(scheme) || "content".equalsIgnoreCase(scheme)) return true;
+                    return !fullPreview;
+                }
+            });
+            String baseUrl = fullPreview && r.url != null && !r.url.isEmpty() ? r.url : null;
+            previewWebView.loadDataWithBaseURL(baseUrl, r.body, "text/html", "UTF-8", null);
+            box.addView(previewWebView, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 360)));
+            previewHost.addView(box, Ui.fill());
             return;
         }
         addPreviewHint("Preview supports HTML and image responses.\nDetected: "

@@ -11,6 +11,8 @@ public final class ApiResponse {
     public long size;
     public List<KeyValue> headers = new ArrayList<>();
     public String body = "";
+    /** Final resolved URL after redirects, used as base URL for HTML preview. */
+    public String url = "";
     /** Raw response bytes, kept for binary previews (images) and lossless file saves. */
     public byte[] rawBytes;
     public String error;

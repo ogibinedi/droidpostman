@@ -4,6 +4,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-25
+
+### Added
+- Toggle switch **`Full`** di tab `Preview` HTML untuk memuat CSS, gambar, dan JavaScript memakai final URL request (`ApiResponse.url`) sebagai `baseURL`.
+- **Guardrail keamanan:**
+  - Default tetap **`SANDBOX`** (CSS/JS & jaringan eksternal diblokir).
+  - Dialog peringatan konfirmasi muncul sebelum mengaktifkan `Full preview`.
+  - Otomatis reset kembali ke `SANDBOX` setiap mengirim request baru atau menekan `New`.
+  - `allowFileAccess=false`, `allowContentAccess=false`, `MIXED_CONTENT_NEVER_ALLOW`, serta `WebViewClient` tetap memblokir navigasi `file://` dan `content://` meski mode `Full` aktif.
+
+### Changed
+- `HttpUrlConnectionGateway` menyimpan final URL (setelah redirect) ke `ApiResponse.url`.
+- Versi dinaikkan ke `0.4.1` (`versionCode=5`) di `version.properties` dan `AndroidManifest.xml`.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added

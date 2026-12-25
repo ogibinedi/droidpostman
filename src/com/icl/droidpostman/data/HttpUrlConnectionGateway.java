@@ -97,6 +97,7 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
                 InputStream in = res.code >= 400 ? conn.getErrorStream() : conn.getInputStream();
                 byte[] bytes = in == null ? new byte[0] : readLimited(in);
                 res.size = bytes.length;
+                res.url = currentUrl;
                 res.rawBytes = bytes;
                 res.body = res.isImage() ? "" : new String(bytes, StandardCharsets.UTF_8);
                 res.timeMs = System.currentTimeMillis() - start;

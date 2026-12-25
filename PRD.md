@@ -46,7 +46,7 @@ Developer backend dan mobile yang ingin memverifikasi API di perangkat.
 | F23 | Pencarian teks di body/headers response (highlight + jumlah kecocokan) | P1 | v0.3.0 |
 | F24 | Simpan response body/headers ke file `.json`/`.txt` via SAF | P1 | v0.3.0 |
 | F25 | Adaptive launcher icon (`mipmap-anydpi-v26`) | P2 | v0.3.0 |
-| F26 | Tab Preview response untuk HTML (sandboxed `WebView`) dan gambar (`image/*`) + save biner | P1 | v0.4.0 |
+| F26 | Tab Preview response untuk HTML (`SANDBOX` default + toggle opt-in `Full` ber-guardrail) dan gambar (`image/*`) + save biner | P1 | v0.4.1 |
 
 ## 6. Kebutuhan non-fungsional
 - Ukuran APK di bawah 200 KB (v0.1.0: 61 KB).
