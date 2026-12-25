@@ -15,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Optional persistent CookieJar backed by an encrypted cookies.json file. */
@@ -89,8 +88,8 @@ public final class PersistentCookieJar implements CookieJar {
                         o.optLong("e", 0)));
             }
             inner.restore(list);
-        } catch (IOException | JSONException ignored) {
-            // ignore corrupt/unreadable cookie store rather than crash
+        } catch (Exception ignored) {
+            // ignore corrupt/unreadable cookie store or keystore failure rather than crash launch
         }
     }
 
@@ -118,7 +117,7 @@ public final class PersistentCookieJar implements CookieJar {
                 os.write(arr.toString().getBytes(StandardCharsets.UTF_8));
             }
             if (!tmp.renameTo(file)) tmp.delete();
-        } catch (IOException | JSONException ignored) {
+        } catch (Exception ignored) {
             // best-effort persistence
         }
     }

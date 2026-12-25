@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import com.icl.droidpostman.domain.gateway.SecretCipher;
 import com.icl.droidpostman.domain.model.ApiRequest;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Persists the current request draft across Activity recreations and app restarts. */
@@ -25,8 +24,8 @@ public final class RequestDraftStore {
         try {
             String json = JsonMapper.request(request, cipher).toString();
             prefs.edit().putString(KEY_DRAFT, json).apply();
-        } catch (JSONException ignored) {
-            // keep previous draft if serialization fails
+        } catch (Exception ignored) {
+            // keep previous draft if serialization or encryption fails
         }
     }
 
@@ -35,7 +34,7 @@ public final class RequestDraftStore {
         if (raw == null || raw.isEmpty()) return null;
         try {
             return JsonMapper.request(new JSONObject(raw), cipher);
-        } catch (JSONException e) {
+        } catch (Exception e) {
             return null;
         }
     }

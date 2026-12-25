@@ -1,8 +1,13 @@
 package com.icl.droidpostman.presentation;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
@@ -10,6 +15,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.icl.droidpostman.di.AppContainer;
@@ -19,8 +25,13 @@ import com.icl.droidpostman.presentation.ui.Dialogs;
 import com.icl.droidpostman.presentation.ui.Tabs;
 import com.icl.droidpostman.presentation.ui.Ui;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity implements FilePickerHost {
@@ -43,6 +54,7 @@ public class MainActivity extends Activity implements FilePickerHost {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        installCrashRecorder();
         app = new AppContainer(this);
 
         // Top app bar
@@ -80,12 +92,69 @@ public class MainActivity extends Activity implements FilePickerHost {
         root.addView(Ui.divider(this));
         root.addView(nav, Ui.fill());
         setContentView(root);
-        ApiRequest draft = app.drafts.load();
-        if (draft != null) requestScreen.load(draft);
+        try {
+            ApiRequest draft = app.drafts.load();
+            if (draft != null) requestScreen.load(draft);
+        } catch (Exception ignored) {
+            // start with a clean request if draft restore fails
+        }
         updateEnvChip();
         int tab = state != null ? state.getInt(KEY_TAB, 0) : 0;
         if (tab < 0 || tab >= screens.length) tab = 0;
         nav.select(tab, true);
+        showLastCrashIfAny();
+    }
+
+    private File crashFile() {
+        return new File(getFilesDir(), "last_crash.txt");
+    }
+
+    private void installCrashRecorder() {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try (FileOutputStream fos = new FileOutputStream(crashFile())) {
+                StringWriter sw = new StringWriter();
+                e.printStackTrace(new PrintWriter(sw));
+                fos.write(sw.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+                // ignore write failure during crash
+            }
+            if (prev != null) prev.uncaughtException(t, e);
+        });
+    }
+
+    private void showLastCrashIfAny() {
+        File f = crashFile();
+        if (!f.exists()) return;
+        String trace;
+        try (FileInputStream fis = new FileInputStream(f)) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
+            trace = bos.toString("UTF-8");
+        } catch (Exception e) {
+            f.delete();
+            return;
+        }
+        f.delete();
+        if (trace.trim().isEmpty()) return;
+        TextView tv = Ui.text(this, trace, 10, Ui.TEXT);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTextIsSelectable(true);
+        Ui.pad(tv, 12);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle("Previous crash log")
+                .setView(sv)
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Copy", (d, w) -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(ClipData.newPlainText("crash", trace));
+                    Toast.makeText(this, "Crash log copied", Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     @Override protected void onPause() {

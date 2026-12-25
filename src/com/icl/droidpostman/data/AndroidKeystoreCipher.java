@@ -23,6 +23,7 @@ public final class AndroidKeystoreCipher implements SecretCipher {
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int IV_LEN = 12;
     private static final int TAG_BITS = 128;
+    private static volatile SecretKey cachedKey;
 
     @Override public String encrypt(String plain) {
         if (plain == null || plain.isEmpty()) return "";
@@ -53,16 +54,19 @@ public final class AndroidKeystoreCipher implements SecretCipher {
             byte[] plain = cipher.doFinal(raw, IV_LEN, raw.length - IV_LEN);
             return new String(plain, StandardCharsets.UTF_8);
         } catch (Exception e) {
+            cachedKey = null;
             return "";
         }
     }
 
     private static synchronized SecretKey getOrCreateKey() throws Exception {
+        if (cachedKey != null) return cachedKey;
         KeyStore ks = KeyStore.getInstance(KEYSTORE);
         ks.load(null);
         KeyStore.Entry entry = ks.getEntry(ALIAS, null);
         if (entry instanceof KeyStore.SecretKeyEntry) {
-            return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+            cachedKey = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+            return cachedKey;
         }
         KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
         kg.init(new KeyGenParameterSpec.Builder(
@@ -72,6 +76,7 @@ public final class AndroidKeystoreCipher implements SecretCipher {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
                 .build());
-        return kg.generateKey();
+        cachedKey = kg.generateKey();
+        return cachedKey;
     }
 }

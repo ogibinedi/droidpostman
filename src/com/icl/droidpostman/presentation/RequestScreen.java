@@ -101,6 +101,7 @@ final class RequestScreen implements Screen {
     private final List<TabState> tabs = new ArrayList<>();
     private int activeTabIndex;
     private final LinearLayout tabStrip;
+    private boolean tabRenderQueued;
 
     private ApiRequest current = new ApiRequest();
     private HttpGateway.Cancellation activeCancel;
@@ -123,7 +124,8 @@ final class RequestScreen implements Screen {
         HorizontalScrollView tabScroll = new HorizontalScrollView(ctx);
         tabScroll.setHorizontalScrollBarEnabled(false);
         tabStrip = Ui.row(ctx);
-        tabScroll.addView(tabStrip);
+        tabScroll.addView(tabStrip, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(tabScroll, Ui.fill());
         tabs.add(new TabState());
 
@@ -314,48 +316,69 @@ final class RequestScreen implements Screen {
 
         col.addView(respCard, Ui.fillWithTop(ctx, 10));
         root.addView(col);
-        load(current);
+        load(current, false);
         resetResponseView();
         renderTabStrip();
     }
 
+    private void scheduleTabStripRender() {
+        if (tabStrip == null || tabRenderQueued) return;
+        tabRenderQueued = true;
+        tabStrip.post(() -> {
+            tabRenderQueued = false;
+            renderTabStrip();
+        });
+    }
+
     private void renderTabStrip() {
+        if (tabStrip == null) return;
         tabStrip.removeAllViews();
+        if (tabs.isEmpty()) tabs.add(new TabState());
+        if (activeTabIndex < 0 || activeTabIndex >= tabs.size()) activeTabIndex = 0;
         for (int i = 0; i < tabs.size(); i++) {
-            final int idx = i;
-            TabState st = tabs.get(i);
-            ApiRequest r = i == activeTabIndex ? collect() : st.request;
+            final TabState st = tabs.get(i);
+            ApiRequest r = i == activeTabIndex ? current : st.request;
+            if (r == null) r = new ApiRequest();
             boolean active = i == activeTabIndex;
             LinearLayout chip = Ui.row(ctx);
-            chip.setBackground(Ui.rounded(ctx, active ? Ui.ACCENT_SOFT : Ui.CARD,
-                    active ? Ui.ACCENT : Ui.LINE, 8));
-            Ui.pad(chip, 8, 5);
-            String title = tabLabel(r, i);
-            TextView tv = Ui.bold(ctx, title, 11, active ? Ui.ACCENT : Ui.MUTED);
+            chip.setBackground(Ui.ripple(ctx,
+                    active ? Ui.ACCENT_SOFT : Ui.CARD,
+                    active ? Ui.ACCENT : Ui.LINE,
+                    8, 0x22D84E1B));
+            Ui.pad(chip, 10, 4);
+            TextView tv = Ui.bold(ctx, tabLabel(r, i), 11, active ? Ui.ACCENT : Ui.MUTED);
+            tv.setSingleLine(true);
+            tv.setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4));
             chip.addView(tv, Ui.wrap());
             if (tabs.size() > 1) {
-                TextView close = Ui.bold(ctx, " ×", 12, Ui.MUTED);
-                close.setOnClickListener(v -> closeTab(idx));
+                TextView close = Ui.bold(ctx, "×", 14, Ui.MUTED);
+                close.setGravity(Gravity.CENTER);
+                close.setMinWidth(Ui.dp(ctx, 28));
+                close.setMinHeight(Ui.dp(ctx, 28));
+                close.setPadding(Ui.dp(ctx, 6), Ui.dp(ctx, 2), Ui.dp(ctx, 2), Ui.dp(ctx, 2));
+                close.setBackground(Ui.ripple(ctx, 0x00000000, 0, 12, 0x1A991B1B));
+                close.setOnClickListener(v -> closeTab(tabs.indexOf(st)));
                 chip.addView(close, Ui.wrap());
             }
-            chip.setOnClickListener(v -> switchTab(idx));
+            chip.setOnClickListener(v -> switchTab(tabs.indexOf(st)));
             LinearLayout.LayoutParams lp = Ui.wrap();
             lp.rightMargin = Ui.dp(ctx, 6);
             tabStrip.addView(chip, lp);
         }
         if (tabs.size() < MAX_TABS) {
             TextView add = Ui.bold(ctx, "+", 14, Ui.ACCENT);
-            add.setBackground(Ui.rounded(ctx, Ui.SURFACE, Ui.LINE, 8));
-            Ui.pad(add, 10, 4);
+            add.setBackground(Ui.ripple(ctx, Ui.SURFACE, Ui.LINE, 8, 0x1A1E2430));
+            Ui.pad(add, 12, 5);
             add.setOnClickListener(v -> addTab());
             tabStrip.addView(add, Ui.wrap());
         }
     }
 
     private static String tabLabel(ApiRequest r, int idx) {
+        String method = r.method == null || r.method.isEmpty() ? "GET" : r.method;
         String name = r.name != null && !r.name.trim().isEmpty() ? r.name.trim() : "Tab " + (idx + 1);
         if (name.length() > 14) name = name.substring(0, 13) + "…";
-        return r.method + " " + name;
+        return method + " " + name;
     }
 
     private void saveActiveTabState() {
@@ -372,14 +395,14 @@ final class RequestScreen implements Screen {
         saveActiveTabState();
         activeTabIndex = idx;
         TabState st = tabs.get(idx);
-        load(st.request);
+        load(st.request == null ? new ApiRequest() : st.request, false);
         lastResponse = st.response;
         respTab = st.respTab;
         prettyMode = st.prettyMode;
         prettyToggle.setText(prettyMode ? "Pretty" : "Raw");
         if (lastResponse == null) resetResponseView();
         else renderResponse();
-        renderTabStrip();
+        scheduleTabStripRender();
     }
 
     private void addTab() {
@@ -388,26 +411,27 @@ final class RequestScreen implements Screen {
         TabState st = new TabState();
         tabs.add(st);
         activeTabIndex = tabs.size() - 1;
-        load(st.request);
+        load(st.request, false);
         lastResponse = null;
         resetResponseView();
-        renderTabStrip();
+        scheduleTabStripRender();
     }
 
     private void closeTab(int idx) {
-        if (tabs.size() <= 1) return;
+        if (tabs.size() <= 1 || idx < 0 || idx >= tabs.size()) return;
+        if (idx == activeTabIndex && activeCancel != null) cancelSend();
         tabs.remove(idx);
         if (activeTabIndex >= tabs.size()) activeTabIndex = tabs.size() - 1;
         else if (idx < activeTabIndex) activeTabIndex--;
         TabState st = tabs.get(activeTabIndex);
-        load(st.request);
+        load(st.request == null ? new ApiRequest() : st.request, false);
         lastResponse = st.response;
         respTab = st.respTab;
         prettyMode = st.prettyMode;
         prettyToggle.setText(prettyMode ? "Pretty" : "Raw");
         if (lastResponse == null) resetResponseView();
         else renderResponse();
-        renderTabStrip();
+        scheduleTabStripRender();
     }
 
     @Override public View view() { return root; }
@@ -422,16 +446,23 @@ final class RequestScreen implements Screen {
     }
 
     void load(ApiRequest r) {
-        current = r.copy();
+        load(r, true);
+    }
+
+    private void load(ApiRequest r, boolean refreshTabs) {
+        current = r == null ? new ApiRequest() : r.copy();
+        if (current.method == null) current.method = "GET";
+        if (current.authType == null) current.authType = AuthType.NONE;
+        if (current.bodyType == null) current.bodyType = BodyType.NONE;
         method.setSelection(indexOf(ApiRequest.METHODS, current.method));
-        url.setText(current.url);
+        url.setText(current.url == null ? "" : current.url);
         params.setItems(current.params);
         headers.setItems(current.headers);
         authType.setSelection(current.authType.ordinal());
-        authA.setText(current.authA);
-        authB.setText(current.authB);
+        authA.setText(current.authA == null ? "" : current.authA);
+        authB.setText(current.authB == null ? "" : current.authB);
         bodyType.setSelection(current.bodyType.ordinal());
-        body.setText(current.body);
+        body.setText(current.body == null ? "" : current.body);
         if (current.bodyType == BodyType.MULTIPART) {
             multipartEditor.setItems(current.form);
             formEditor.setItems(new ArrayList<>());
@@ -444,20 +475,19 @@ final class RequestScreen implements Screen {
         followRedirects.setChecked(current.followRedirects);
         updateAuthHints();
         updateBodyPanel();
-        onEnvChanged.run();
-        if (tabStrip != null) renderTabStrip();
+        if (refreshTabs) scheduleTabStripRender();
     }
 
     private ApiRequest collect() {
         ApiRequest r = current.copy();
-        r.method = ApiRequest.METHODS[method.getSelectedItemPosition()];
+        r.method = ApiRequest.METHODS[safeIndex(method, ApiRequest.METHODS.length)];
         r.url = url.getText().toString().trim();
         r.params = params.getItems();
         r.headers = headers.getItems();
-        r.authType = AuthType.values()[authType.getSelectedItemPosition()];
+        r.authType = AuthType.values()[safeIndex(authType, AuthType.values().length)];
         r.authA = authA.getText().toString();
         r.authB = authB.getText().toString();
-        r.bodyType = BodyType.values()[bodyType.getSelectedItemPosition()];
+        r.bodyType = BodyType.values()[safeIndex(bodyType, BodyType.values().length)];
         r.body = body.getText().toString();
         r.form = r.bodyType == BodyType.MULTIPART ? multipartEditor.getItems() : formEditor.getItems();
         try {
@@ -551,8 +581,13 @@ final class RequestScreen implements Screen {
         });
     }
 
+    private static int safeIndex(Spinner s, int len) {
+        int pos = s == null ? 0 : s.getSelectedItemPosition();
+        return pos >= 0 && pos < len ? pos : 0;
+    }
+
     private void updateAuthHints() {
-        AuthType t = AuthType.values()[authType.getSelectedItemPosition()];
+        AuthType t = AuthType.values()[safeIndex(authType, AuthType.values().length)];
         boolean show = showAuthSecrets.isChecked();
         authA.setVisibility(t == AuthType.NONE ? View.GONE : View.VISIBLE);
         authB.setVisibility(t == AuthType.BASIC || t == AuthType.API_KEY ? View.VISIBLE : View.GONE);
@@ -602,7 +637,7 @@ final class RequestScreen implements Screen {
     }
 
     private void updateBodyPanel() {
-        BodyType t = BodyType.values()[bodyType.getSelectedItemPosition()];
+        BodyType t = BodyType.values()[safeIndex(bodyType, BodyType.values().length)];
         bodyNoneHint.setVisibility(t == BodyType.NONE ? View.VISIBLE : View.GONE);
         bodyTextBox.setVisibility(t == BodyType.JSON || t == BodyType.TEXT ? View.VISIBLE : View.GONE);
         formEditor.setVisibility(t == BodyType.FORM ? View.VISIBLE : View.GONE);
@@ -1162,6 +1197,7 @@ final class RequestScreen implements Screen {
             col.upsert(req);
             app.collections.save(col);
             current = req;
+            scheduleTabStripRender();
             Toast.makeText(ctx, "Saved to " + col.name, Toast.LENGTH_SHORT).show();
         });
     }

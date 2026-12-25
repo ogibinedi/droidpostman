@@ -4,6 +4,26 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-25
+
+### Fixed
+- Memperbaiki ANR / freeze saat startup dan saat tambah/pindah/tutup tab request: `AndroidKeystoreCipher` kini meng-cache `SecretKey` di memori agar tidak melakukan IPC `KeyStore.load(null)` + `getEntry(...)` berulang kali pada setiap nilai terenkripsi, `FileEnvironmentRepository` meng-cache daftar environment di memori (invalidasi saat `save`/`delete`), dan `RequestScreen.load()` tidak lagi memanggil `onEnvChanged.run()` setiap aksi tab.
+- Memperbesar area sentuh tombol tutup tab (`×`, min 28×28dp dengan ripple) dan mengikat klik tab/tutup ke referensi `TabState` (bukan indeks statis) agar ketukan cepat berulang tidak salah menutup tab atau memicu indeks usang.
+
+### Changed
+- Versi dinaikkan ke `0.7.2` (`versionCode=14`) di `version.properties` dan `AndroidManifest.xml`.
+
+## [0.7.1] - 2026-12-25
+
+### Fixed
+- Memperbaiki force close saat menambah/berpindah/menutup tab request: `tabStrip.removeAllViews()` kini ditunda lewat `tabStrip.post(...)` agar tidak menghapus view anak di dalam `OnClickListener`-nya sendiri, tidak lagi dipanggil dua kali dalam satu aksi, tidak lagi memanggil `collect()` saat render chip tab, memakai `FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)` pada `HorizontalScrollView`, dan memakai `RippleDrawable` + `singleLine` yang rapi.
+- Menjaga semua pembacaan `Spinner.getSelectedItemPosition()` lewat `safeIndex(...)` dan null-safety di `RequestScreen.load(...)` agar tidak memicu `ArrayIndexOutOfBoundsException` / `NullPointerException` sebelum layout selesai.
+- Memperluas penanganan error saat startup pada `RequestDraftStore`, `PersistentCookieJar`, dan restore draft di `MainActivity` agar kegagalan decrypt Keystore / state rusak tidak membuat aplikasi gagal terbuka / stuck di logo.
+- Menambahkan perekam crash lokal ringan (`last_crash.txt`) di `MainActivity` yang menampilkan dialog stack trace (dengan tombol **Copy**) saat aplikasi dibuka kembali setelah force close.
+
+### Changed
+- Versi dinaikkan ke `0.7.1` (`versionCode=13`) di `version.properties` dan `AndroidManifest.xml`.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

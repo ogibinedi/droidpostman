@@ -6,6 +6,8 @@ import com.icl.droidpostman.domain.gateway.SecretCipher;
 import com.icl.droidpostman.domain.model.Environment;
 import com.icl.droidpostman.domain.repository.EnvironmentRepository;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -13,6 +15,7 @@ public final class FileEnvironmentRepository extends FileRepository<Environment>
     private static final String KEY_ACTIVE = "active_env";
     private final SharedPreferences prefs;
     private final SecretCipher cipher;
+    private List<Environment> cache;
 
     public FileEnvironmentRepository(Context context, File dir, SecretCipher cipher) {
         super(new File(dir, "environments.json"));
@@ -20,7 +23,17 @@ public final class FileEnvironmentRepository extends FileRepository<Environment>
         prefs = context.getSharedPreferences("droidpostman", Context.MODE_PRIVATE);
     }
 
-    @Override public Environment active() {
+    @Override public synchronized List<Environment> all() {
+        if (cache == null) cache = super.all();
+        return new ArrayList<>(cache);
+    }
+
+    @Override public synchronized void save(Environment item) {
+        super.save(item);
+        cache = null;
+    }
+
+    @Override public synchronized Environment active() {
         String id = activeId();
         if (id == null) return null;
         for (Environment e : all()) if (e.id.equals(id)) return e;
@@ -35,8 +48,9 @@ public final class FileEnvironmentRepository extends FileRepository<Environment>
         prefs.edit().putString(KEY_ACTIVE, idOrNull).apply();
     }
 
-    @Override public void delete(String id) {
+    @Override public synchronized void delete(String id) {
         super.delete(id);
+        cache = null;
         if (id.equals(activeId())) setActive(null);
     }
 
