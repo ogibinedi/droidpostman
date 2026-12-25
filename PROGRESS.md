@@ -14,7 +14,7 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] `build.sh` menyalin APK ke `~/storage/downloads/`
 - [x] GitHub Actions CI (`.github/workflows/ci.yml`)
 - [x] Contoh API CRUD + Web UI (`examples/restapi-lab/`)
-- [x] README, PRD, PROGRESS, CHANGELOG
+- [x] README, PRD, PROGRESS, CHANGELOG, dan screenshot UI (`docs/screenshots/`)
 
 ## Domain
 - [x] Model: `KeyValue` (dengan `file` & `secret`), `AuthType`, `BodyType` (`MULTIPART`), `ApiRequest` (`form`, `timeoutSec`, `followRedirects`), `ApiResponse`, `PreparedRequest`, `RequestCollection`, `Environment`

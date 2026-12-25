@@ -4,6 +4,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+### Added
+- Menambahkan 5 screenshot UI di `docs/screenshots/` (`main.png`, `request.png`, `collection.png`, `history.png`, `env.png`) dan galeri screenshot di `README.md`.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

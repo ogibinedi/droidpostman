@@ -8,6 +8,12 @@ Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa A
 - Author: **Igoy Creative Lab.**
 - Lisensi: [MIT](LICENSE)
 
+## Screenshot
+
+| Request (`GET /api/health`) | Response JSON (`GET /api/tasks`) | Collections | History | Environment |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Request](docs/screenshots/main.png) | ![Response](docs/screenshots/request.png) | ![Collections](docs/screenshots/collection.png) | ![History](docs/screenshots/history.png) | ![Environment](docs/screenshots/env.png) |
+
 ## Fitur
 
 - **Request builder**: method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`), URL, query params, headers, body (`none`, `JSON`, `Text`, `Form urlencoded` berbentuk tabel, `Multipart form-data` dengan lampiran file via Storage Access Framework)
@@ -58,6 +64,7 @@ droid-postman/
 ├── examples/
 │   └── restapi-lab/             # contoh API CRUD (Hono + SQLite + Vite/Bootstrap 5)
 ├── docs/
+│   └── screenshots/             # screenshot UI aplikasi
 ├── build.sh
 ├── PRD.md
 ├── PROGRESS.md
