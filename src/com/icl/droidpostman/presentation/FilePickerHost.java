@@ -15,4 +15,6 @@ interface FilePickerHost {
     void openJsonFile(OnTextRead callback);
 
     void saveFile(String suggestedName, String content, String mimeType);
+
+    void saveBytes(String suggestedName, byte[] content, String mimeType);
 }

@@ -3,6 +3,8 @@ package com.icl.droidpostman.presentation;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,11 +17,15 @@ import android.text.style.BackgroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -64,8 +70,11 @@ final class RequestScreen implements Screen {
     private final TextView findCount;
 
     private final TextView statusBadge, meta, responseText;
+    private final HorizontalScrollView codeScroll;
+    private final FrameLayout previewHost;
+    private WebView previewWebView;
     private ApiResponse lastResponse;
-    private boolean headersSelected;
+    private int respTab;
     private boolean prettyMode = true;
     private String findQuery = "";
 
@@ -190,8 +199,8 @@ final class RequestScreen implements Screen {
         respHead.addView(meta, Ui.weight(1));
         respCard.addView(respHead, Ui.fill());
 
-        Tabs responseTabs = new Tabs(ctx, new String[]{"Body", "Headers"}, i -> {
-            headersSelected = i == 1;
+        Tabs responseTabs = new Tabs(ctx, new String[]{"Body", "Headers", "Preview"}, i -> {
+            respTab = i;
             renderResponse();
         });
         responseTabs.select(0, false);
@@ -236,16 +245,23 @@ final class RequestScreen implements Screen {
         respCard.addView(respBar, Ui.fillWithTop(ctx, 8));
         respCard.addView(findBar, Ui.fillWithTop(ctx, 6));
 
-        HorizontalScrollView hScroll = new HorizontalScrollView(ctx);
-        hScroll.setBackground(Ui.rounded(ctx, Ui.CODE_BG, Ui.LINE, 8));
-        hScroll.setFillViewport(true);
+        codeScroll = new HorizontalScrollView(ctx);
+        codeScroll.setBackground(Ui.rounded(ctx, Ui.CODE_BG, Ui.LINE, 8));
+        codeScroll.setFillViewport(true);
         responseText = Ui.mono(ctx, 12);
         Ui.pad(responseText, 12);
-        hScroll.addView(responseText, new ViewGroup.LayoutParams(
+        codeScroll.addView(responseText, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams codeLp = Ui.fillWithTop(ctx, 8);
-        hScroll.setMinimumHeight(Ui.dp(ctx, 160));
-        respCard.addView(hScroll, codeLp);
+        codeScroll.setMinimumHeight(Ui.dp(ctx, 160));
+        respCard.addView(codeScroll, codeLp);
+
+        previewHost = new FrameLayout(ctx);
+        previewHost.setBackground(Ui.rounded(ctx, Ui.CODE_BG, Ui.LINE, 8));
+        previewHost.setVisibility(View.GONE);
+        LinearLayout.LayoutParams prevLp = Ui.fillWithTop(ctx, 8);
+        previewHost.setMinimumHeight(Ui.dp(ctx, 200));
+        respCard.addView(previewHost, prevLp);
 
         col.addView(respCard, Ui.fillWithTop(ctx, 10));
         root.addView(col);
@@ -455,6 +471,10 @@ final class RequestScreen implements Screen {
         statusBadge.setBackground(Ui.rounded(ctx, Ui.SURFACE, Ui.LINE, 6));
         meta.setText("Response will appear here");
         responseText.setText("");
+        findCount.setText("");
+        clearPreview();
+        codeScroll.setVisibility(View.VISIBLE);
+        previewHost.setVisibility(View.GONE);
     }
 
     private void renderResponse() {
@@ -465,6 +485,9 @@ final class RequestScreen implements Screen {
             statusBadge.setTextColor(Ui.ERR);
             statusBadge.setBackground(Ui.rounded(ctx, Ui.ERR_SOFT, 0, 6));
             meta.setText(r.timeMs + " ms");
+            codeScroll.setVisibility(View.VISIBLE);
+            previewHost.setVisibility(View.GONE);
+            findCount.setText("");
             responseText.setText(r.error);
             return;
         }
@@ -473,8 +496,25 @@ final class RequestScreen implements Screen {
         statusBadge.setTextColor(Ui.statusColor(r.code));
         statusBadge.setBackground(Ui.rounded(ctx, Ui.statusBg(r.code), 0, 6));
         meta.setText(r.timeMs + " ms  ·  " + formatSize(r.size));
-        if (headersSelected) {
+
+        if (respTab == 2) {
+            codeScroll.setVisibility(View.GONE);
+            previewHost.setVisibility(View.VISIBLE);
+            findCount.setText("");
+            renderPreview(r);
+            return;
+        }
+
+        codeScroll.setVisibility(View.VISIBLE);
+        previewHost.setVisibility(View.GONE);
+        if (respTab == 1) {
             setResponseContent(headersText(r));
+            return;
+        }
+        if (r.isImage()) {
+            findCount.setText("");
+            responseText.setText("Image response (" + r.contentType() + ", "
+                    + formatSize(r.size) + ").\nSwitch to the Preview tab to view.");
             return;
         }
         if (r.body == null || r.body.isEmpty()) {
@@ -490,6 +530,70 @@ final class RequestScreen implements Screen {
             }
         }
         setResponseContent(r.body);
+    }
+
+    private void renderPreview(ApiResponse r) {
+        clearPreview();
+        if (r.isImage()) {
+            Bitmap bmp = BitmapFactory.decodeByteArray(r.rawBytes, 0, r.rawBytes.length);
+            if (bmp == null) {
+                addPreviewHint("Could not decode image (" + r.contentType() + ").");
+                return;
+            }
+            LinearLayout box = Ui.column(ctx);
+            Ui.pad(box, 12);
+            ImageView iv = new ImageView(ctx);
+            iv.setImageBitmap(bmp);
+            iv.setAdjustViewBounds(true);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setBackgroundColor(Ui.SURFACE);
+            box.addView(iv, Ui.fill());
+            TextView dims = Ui.text(ctx,
+                    bmp.getWidth() + " × " + bmp.getHeight() + " px  ·  " + r.contentType(),
+                    11, Ui.MUTED);
+            dims.setPadding(0, Ui.dp(ctx, 8), 0, 0);
+            dims.setGravity(Gravity.CENTER);
+            box.addView(dims, Ui.fill());
+            previewHost.addView(box, Ui.fill());
+            return;
+        }
+        if (r.isHtml()) {
+            previewWebView = new WebView(ctx);
+            WebSettings s = previewWebView.getSettings();
+            // Sandboxed preview: no JS, no file/content access, no external network loads.
+            s.setJavaScriptEnabled(false);
+            s.setAllowFileAccess(false);
+            s.setAllowContentAccess(false);
+            s.setBlockNetworkLoads(true);
+            s.setLoadWithOverviewMode(true);
+            s.setUseWideViewPort(true);
+            previewWebView.loadDataWithBaseURL(null, r.body, "text/html", "UTF-8", null);
+            previewHost.addView(previewWebView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 320)));
+            return;
+        }
+        addPreviewHint("Preview supports HTML and image responses.\nDetected: "
+                + (r.contentType().isEmpty() ? "unknown" : r.contentType()));
+    }
+
+    private void addPreviewHint(String msg) {
+        TextView t = Ui.text(ctx, msg, 13, Ui.MUTED);
+        t.setGravity(Gravity.CENTER);
+        Ui.pad(t, 20);
+        previewHost.addView(t, Ui.fill());
+    }
+
+    private void clearPreview() {
+        previewHost.removeAllViews();
+        if (previewWebView != null) {
+            previewWebView.stopLoading();
+            previewWebView.destroy();
+            previewWebView = null;
+        }
+    }
+
+    void destroy() {
+        clearPreview();
     }
 
     private void setResponseContent(CharSequence content) {
@@ -517,10 +621,22 @@ final class RequestScreen implements Screen {
 
     private void saveResponse() {
         if (lastResponse == null) return;
-        String text = headersSelected ? headersText(lastResponse) : plainBodyText(lastResponse);
-        boolean isJson = !headersSelected && JsonFormatter.pretty(lastResponse.body) != null;
-        String ext = isJson ? ".json" : ".txt";
-        String mime = isJson ? "application/json" : "text/plain";
+        if (respTab != 1 && lastResponse.isImage()) {
+            String ct = lastResponse.contentType();
+            String mime = ct.contains(";") ? ct.substring(0, ct.indexOf(';')).trim() : ct;
+            String ext = mime.contains("png") ? ".png"
+                    : mime.contains("jpeg") || mime.contains("jpg") ? ".jpg"
+                    : mime.contains("webp") ? ".webp"
+                    : mime.contains("gif") ? ".gif" : ".bin";
+            picker.saveBytes("response" + ext, lastResponse.rawBytes, mime);
+            return;
+        }
+        boolean showHeaders = respTab == 1;
+        String text = showHeaders ? headersText(lastResponse) : plainBodyText(lastResponse);
+        boolean isJson = !showHeaders && JsonFormatter.pretty(lastResponse.body) != null;
+        boolean isHtml = !showHeaders && lastResponse.isHtml();
+        String ext = isJson ? ".json" : (isHtml ? ".html" : ".txt");
+        String mime = isJson ? "application/json" : (isHtml ? "text/html" : "text/plain");
         picker.saveFile("response" + ext, text, mime);
     }
 
@@ -544,8 +660,9 @@ final class RequestScreen implements Screen {
 
     private void copyBody() {
         if (lastResponse == null) return;
-        String text = headersSelected ? headersText(lastResponse) : plainBodyText(lastResponse);
-        copyToClipboard("response", text, headersSelected ? "Headers copied" : "Body copied");
+        boolean showHeaders = respTab == 1;
+        String text = showHeaders ? headersText(lastResponse) : plainBodyText(lastResponse);
+        copyToClipboard("response", text, showHeaders ? "Headers copied" : "Body copied");
     }
 
     void importCurl() {

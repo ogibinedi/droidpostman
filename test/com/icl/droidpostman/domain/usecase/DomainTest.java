@@ -2,6 +2,7 @@ package com.icl.droidpostman.domain.usecase;
 
 import com.icl.droidpostman.data.InMemoryCookieJar;
 import com.icl.droidpostman.domain.model.ApiRequest;
+import com.icl.droidpostman.domain.model.ApiResponse;
 import com.icl.droidpostman.domain.model.AuthType;
 import com.icl.droidpostman.domain.model.BodyType;
 import com.icl.droidpostman.domain.model.Environment;
@@ -32,6 +33,7 @@ public final class DomainTest {
         testInsecureAuthCheck();
         testCurlRoundTrip();
         testCookieJar();
+        testResponseDetection();
         System.out.println("PASS: " + passed + " domain assertions");
     }
 
@@ -161,5 +163,27 @@ public final class DomainTest {
 
         jar.clear();
         eq(jar.count(), 0, "clear removes all cookies");
+    }
+
+    private static void testResponseDetection() {
+        ApiResponse img = new ApiResponse();
+        img.headers.add(new KeyValue("Content-Type", "image/png", true));
+        img.rawBytes = new byte[]{1, 2, 3};
+        ok(img.isImage(), "detects image response");
+        ok(!img.isHtml(), "image is not html");
+
+        ApiResponse htmlByHeader = new ApiResponse();
+        htmlByHeader.headers.add(new KeyValue("content-type", "text/html; charset=utf-8", true));
+        htmlByHeader.body = "<p>Hello</p>";
+        ok(htmlByHeader.isHtml(), "detects html by header");
+
+        ApiResponse htmlByBody = new ApiResponse();
+        htmlByBody.body = "<!DOCTYPE html><html><body>Hi</body></html>";
+        ok(htmlByBody.isHtml(), "detects html by body");
+
+        ApiResponse json = new ApiResponse();
+        json.headers.add(new KeyValue("Content-Type", "application/json", true));
+        json.body = "{\"ok\":true}";
+        ok(!json.isImage() && !json.isHtml(), "json is neither image nor html");
     }
 }

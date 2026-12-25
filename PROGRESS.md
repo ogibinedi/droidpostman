@@ -1,6 +1,6 @@
 # Progress
 
-Terakhir diperbarui: 2026-12-25 (v0.3.0+3)
+Terakhir diperbarui: 2026-12-25 (v0.4.0+4)
 
 Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 
@@ -8,7 +8,7 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] Cek toolchain Termux (aapt2, javac, d8, zipalign, apksigner tersedia)
 - [x] Salin `android.jar` ke `tools/` (ter-gitignore)
 - [x] Package ID `com.icl.droidpostman`
-- [x] Versioning tunggal lewat `version.properties` (`0.3.0` / build `3`) + auto-generate `BuildConfig.java`
+- [x] Versioning tunggal lewat `version.properties` (`0.4.0` / build `4`) + auto-generate `BuildConfig.java`
 - [x] Signing keystore JKS (`tools/droidpostman.jks` + `keystore.properties`, ter-gitignore) + `keystore.properties.example`
 - [x] Lisensi MIT (`LICENSE`, author: `Igoy Creative Lab.`)
 - [x] `build.sh` menyalin APK ke `~/storage/downloads/`
@@ -35,18 +35,19 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [x] Theme & adaptive launcher icon (`res/values/styles.xml`, `res/mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_bg.xml`, `ic_launcher_fg.xml`)
 - [x] Widget bersama: `Ui`, `Tabs`, `KeyValueEditor` (file & secret mask), `JsonHighlighter` (Postman Light), `Dialogs` (`choices`, `about`, MIT License)
 - [x] `MainActivity` (header bar, env chip, About, SAF `FilePickerHost.saveFile`)
-- [x] `RequestScreen` (Import/Copy cURL, Form tabel, Multipart file, Options + Cookie Jar, masking secret Auth, peringatan HTTP non-lokal, response Find/Save/Copy/Pretty/Raw)
+- [x] `RequestScreen` (Import/Copy cURL, Form tabel, Multipart file, Options + Cookie Jar, masking secret Auth, peringatan HTTP non-lokal, response `Body`/`Headers`/`Preview` HTML sandbox & gambar, Find/Save/Copy/Pretty/Raw)
 - [x] `CollectionsScreen` (Import/Export Postman v2.1, Rename, Duplicate, Search, tanpa subtitle URL duplikat)
 - [x] `HistoryScreen` (Search, jumlah item, hapus satuan/semua)
 - [x] `EnvironmentScreen` (Import/Export JSON, secret toggle, badge ACTIVE)
 
 ## Verifikasi
-- [x] Test JVM permanen (`scripts/test.sh` → 41 assertion lulus, termasuk `InMemoryCookieJar`)
-- [x] Build APK `DroidPostman-v0.3.0+3.apk` sukses (69 KB)
+- [x] Test JVM permanen (`scripts/test.sh` → 46 assertion lulus, termasuk `InMemoryCookieJar` & deteksi HTML/gambar)
+- [x] Build APK `DroidPostman-v0.4.0+4.apk` sukses (73 KB)
 - [x] `apksigner verify` lolos (JKS `CN=DroidPostman, O=Igoy Creative Lab., C=ID`)
-- [x] `aapt2 dump badging` mengonfirmasi `com.icl.droidpostman`, `versionCode='3'`, `versionName='0.3.0'`
-- [ ] Uji manual fitur v0.3.0 di perangkat (Cookie Jar, response Find/Save, adaptive icon, subtitle Collections)
+- [x] `aapt2 dump badging` mengonfirmasi `com.icl.droidpostman`, `versionCode='4'`, `versionName='0.4.0'`
+- [x] Uji install & jalan di perangkat (v0.3.0+3, ~69 KB, tanpa error)
+- [ ] Uji manual tab Preview HTML & gambar v0.4.0 di perangkat
 
 ## Catatan
 - Repository GitHub: `git@github.com:ogibinedi/droidpostman.git` (SHA-256). Tag release di-push manual selama kuota GitHub Actions belum reset (awal Jan 2027).
-- Ukuran APK: v0.1.0+1 = 61 KB, v0.2.0+2 = 65 KB, v0.3.0+3 = 69 KB.
+- Ukuran APK: v0.1.0+1 = 61 KB, v0.2.0+2 = 65 KB, v0.3.0+3 = 69 KB, v0.4.0+4 = 73 KB.

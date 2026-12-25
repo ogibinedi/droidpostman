@@ -29,6 +29,7 @@ public class MainActivity extends Activity implements FilePickerHost {
     private static final int REQ_SAVE_JSON = 103;
 
     private AppContainer app;
+    private RequestScreen requestScreen;
     private FrameLayout content;
     private Screen[] screens;
     private Tabs nav;
@@ -36,7 +37,7 @@ public class MainActivity extends Activity implements FilePickerHost {
 
     private OnFilePicked pendingAttachment;
     private OnTextRead pendingJsonRead;
-    private String pendingJsonWrite;
+    private byte[] pendingBytesWrite;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -59,11 +60,11 @@ public class MainActivity extends Activity implements FilePickerHost {
 
         header.addView(Ui.chip(this, "About", v -> Dialogs.about(this)), Ui.wrap());
 
-        RequestScreen request = new RequestScreen(this, app, this, this::updateEnvChip);
+        requestScreen = new RequestScreen(this, app, this, this::updateEnvChip);
         screens = new Screen[]{
-                request,
-                new CollectionsScreen(this, app, this, r -> open(request, r)),
-                new HistoryScreen(this, app, r -> open(request, r)),
+                requestScreen,
+                new CollectionsScreen(this, app, this, r -> open(requestScreen, r)),
+                new HistoryScreen(this, app, r -> open(requestScreen, r)),
                 new EnvironmentScreen(this, app, this, this::updateEnvChip)};
 
         content = new FrameLayout(this);
@@ -83,6 +84,7 @@ public class MainActivity extends Activity implements FilePickerHost {
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        if (requestScreen != null) requestScreen.destroy();
         if (app != null) app.io.shutdown();
     }
 
@@ -121,7 +123,11 @@ public class MainActivity extends Activity implements FilePickerHost {
     }
 
     @Override public void saveFile(String suggestedName, String content, String mimeType) {
-        pendingJsonWrite = content;
+        saveBytes(suggestedName, content.getBytes(StandardCharsets.UTF_8), mimeType);
+    }
+
+    @Override public void saveBytes(String suggestedName, byte[] content, String mimeType) {
+        pendingBytesWrite = content;
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType(mimeType);
@@ -151,12 +157,12 @@ public class MainActivity extends Activity implements FilePickerHost {
             } catch (Exception e) {
                 Toast.makeText(this, "Cannot read file: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
-        } else if (req == REQ_SAVE_JSON && pendingJsonWrite != null) {
-            String text = pendingJsonWrite;
-            pendingJsonWrite = null;
+        } else if (req == REQ_SAVE_JSON && pendingBytesWrite != null) {
+            byte[] bytes = pendingBytesWrite;
+            pendingBytesWrite = null;
             try (OutputStream os = getContentResolver().openOutputStream(uri)) {
                 if (os == null) throw new IllegalStateException("Cannot open output stream");
-                os.write(text.getBytes(StandardCharsets.UTF_8));
+                os.write(bytes);
                 Toast.makeText(this, "File saved", Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
                 Toast.makeText(this, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();

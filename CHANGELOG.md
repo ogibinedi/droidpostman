@@ -4,8 +4,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
 ### Added
+- **Response Preview tab (`Preview`):**
+  - Preview **HTML** (`text/html` atau body `<!doctype html>`/`<html>`) di `WebView` ter-sandbox (`javaScriptEnabled=false`, `allowFileAccess=false`, `allowContentAccess=false`, `blockNetworkLoads=true`), otomatis di-destroy saat Activity ditutup.
+  - Preview **gambar** (`image/*`) langsung dari `ApiResponse.rawBytes` via `BitmapFactory`, lengkap dengan informasi resolusi piksel dan MIME type.
+- Simpan file biner lossless (`FilePickerHost.saveBytes`) sehingga tombol `Save` menyimpan gambar `.png`/`.jpg`/`.webp`/`.gif` dan halaman `.html` tanpa korupsi UTF-8.
+- Unit test deteksi `ApiResponse.isImage()` dan `isHtml()` di `DomainTest` (total 46 assertion).
 - Menambahkan badge label tech stack (release, Android API, Java 11, Clean + DRY, aapt2/javac/d8, ukuran APK, zero dependencies, MIT) dan tombol Download APK terbaru di `README.md`.
+
+### Changed
+- `HttpUrlConnectionGateway` menyimpan `rawBytes` pada `ApiResponse` dan melewati decode UTF-8 untuk response gambar.
+- Versi dinaikkan ke `0.4.0` (`versionCode=4`) di `version.properties` dan `AndroidManifest.xml`.
 
 ## [0.3.0] - 2026-12-25
 
