@@ -18,4 +18,12 @@ public interface CookieJar {
 
     /** Removes all stored cookies. */
     void clear();
+
+    /** Whether cookies should persist across app restarts. */
+    default boolean isPersistent() {
+        return false;
+    }
+
+    /** Enables or disables persisting cookies across app restarts. */
+    default void setPersistent(boolean persistent) {}
 }

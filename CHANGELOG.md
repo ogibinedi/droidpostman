@@ -4,6 +4,23 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+### Added
+- **Persistent Cookie Jar (opsional):** `PersistentCookieJar` menyimpan cookies secara opsional lintas restart aplikasi di `cookies.json` (nilai cookie terenkripsi via `AndroidKeystoreCipher`), dengan toggle `Persist cookies across restarts (encrypted)` di tab `Opts`. `InMemoryCookieJar` kini juga mendukung atribut `Expires` (RFC 1123) serta `snapshot()`/`restore()`.
+- **Dukungan Proxy HTTP/HTTPS & Custom CA / self-signed SSL:** `NetworkConfig` dan `FileNetworkSettingsStore` menyimpan pengaturan proxy (host/port), opsi opt-in `Allow self-signed / insecure SSL` untuk server staging, serta import sertifikat CA custom (`.pem`) yang digabung dengan trust store sistem di `HttpUrlConnectionGateway`. Tersedia lewat tombol `Proxy & SSL…` di tab `Opts`.
+- **Export/Import Environment terenkripsi dengan passphrase:** `PassphraseCrypto` (PBKDF2-HMAC-SHA256 100.000 iterasi + AES-256-GCM, format `DPENC:v1:...`) ditambahkan ke `EnvironmentScreen` (`Save/Copy encrypted (passphrase)` dan deteksi otomatis saat import).
+- **Folder bersarang penuh Postman v2.1:** `ApiRequest.folder` menyimpan path folder bersarang (mis. `"Auth / V2"`), ditampilkan sebagai header folder di `CollectionsScreen`, ikut dicari di filter, disimpan di `JsonMapper`, dan di-export kembali sebagai hierarki `item` bersarang penuh oleh `PostmanCollectionCodec`.
+- **Collection Runner & Assertion sederhana:** `AssertionEvaluator` (parser JSON ringan bebas dependensi `org.json`) mendukung aturan `status`, `time`, `body contains`, dan `json $.path` (`exists`, `==`, `!=`, `contains`); `CollectionRunner` menjalankan seluruh request dalam collection secara berurutan dengan tombol `Run` dan tampilan pass/fail langsung di `CollectionsScreen` serta field `Assertions` per request di tab `Opts`.
+- **Multi-tab request & OAuth 2.0 flow:** `RequestScreen` kini mendukung hingga 10 tab request paralel (lengkap dengan state response per tab, tombol `+` dan tutup `×`), serta helper `OAuth2TokenHelper` (`Get OAuth 2.0 Token…` di panel `Auth`) untuk alur `client_credentials`, `password`, dan `refresh_token` yang langsung mengisi Bearer token.
+
+### Fixed
+- `RequestAssembler.maskSecrets` & `isSensitiveFieldName` kini juga menutupi nama camelCase/varian (`refreshToken`, `accessToken`, `clientSecret`, `idToken`, `authToken`, `apiKey`, `x-api-key`, `x-auth-token`, `pwd`, `passcode`, `otp`, `pin`) serta nilai secret berupa angka pada JSON (diganti `null` agar JSON tetap valid) saat export `exclude secrets`.
+
+### Changed
+- Test suite diperluas menjadi **149 assertion** (`120` domain + `29` HTTP gateway).
+- Versi dinaikkan ke `0.7.0` (`versionCode=12`) di `version.properties` dan `AndroidManifest.xml`.
+
 ## [0.6.3] - 2026-12-25
 
 ### Fixed

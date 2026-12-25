@@ -5,30 +5,54 @@ import com.icl.droidpostman.domain.gateway.FileSource;
 import com.icl.droidpostman.domain.gateway.HttpGateway;
 import com.icl.droidpostman.domain.model.ApiResponse;
 import com.icl.droidpostman.domain.model.KeyValue;
+import com.icl.droidpostman.domain.model.NetworkConfig;
 import com.icl.droidpostman.domain.model.PreparedRequest;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.SecureRandom;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 
 public final class HttpUrlConnectionGateway implements HttpGateway {
     private static final int MAX_BYTES = 5 * 1024 * 1024;
     private static final int MAX_REDIRECTS = 10;
     private final FileSource files;
     private final CookieJar cookies;
+    private final Supplier<NetworkConfig> network;
 
     public HttpUrlConnectionGateway(FileSource files, CookieJar cookies) {
+        this(files, cookies, null);
+    }
+
+    public HttpUrlConnectionGateway(FileSource files, CookieJar cookies, Supplier<NetworkConfig> network) {
         this.files = files;
         this.cookies = cookies;
+        this.network = network;
     }
 
     @Override public ApiResponse execute(PreparedRequest req) {
@@ -41,6 +65,7 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
         String method = req.method;
         boolean sendBody = true;
         List<KeyValue> currentHeaders = new ArrayList<>(req.headers);
+        NetworkConfig net = network == null ? null : network.get();
 
         for (int hops = 0; hops <= MAX_REDIRECTS; hops++) {
             if (isCancelled(cancellation)) {
@@ -48,7 +73,17 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
             }
             HttpURLConnection conn = null;
             try {
-                conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                URL target = new URL(currentUrl);
+                if (net != null && net.hasProxy()) {
+                    Proxy proxy = new Proxy(Proxy.Type.HTTP,
+                            new InetSocketAddress(net.proxyHost.trim(), net.proxyPort));
+                    conn = (HttpURLConnection) target.openConnection(proxy);
+                } else {
+                    conn = (HttpURLConnection) target.openConnection();
+                }
+                if (conn instanceof HttpsURLConnection && net != null) {
+                    applyTls((HttpsURLConnection) conn, net);
+                }
                 final HttpURLConnection activeConn = conn;
                 if (cancellation != null) {
                     cancellation.setOnCancel(activeConn::disconnect);
@@ -144,6 +179,89 @@ public final class HttpUrlConnectionGateway implements HttpGateway {
             }
         }
         return ApiResponse.failure("Redirect loop detected", System.currentTimeMillis() - start);
+    }
+
+    private static void applyTls(HttpsURLConnection conn, NetworkConfig net) throws Exception {
+        if (net.allowInsecureSsl) {
+            X509TrustManager trustAll = new X509TrustManager() {
+                @Override public void checkClientTrusted(X509Certificate[] chain, String authType) {}
+                @Override public void checkServerTrusted(X509Certificate[] chain, String authType) {}
+                @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            };
+            SSLContext sc = SSLContext.getInstance("TLS");
+            sc.init(null, new TrustManager[]{trustAll}, new SecureRandom());
+            conn.setSSLSocketFactory(sc.getSocketFactory());
+            conn.setHostnameVerifier((hostname, session) -> true);
+        } else if (net.hasCustomCa()) {
+            conn.setSSLSocketFactory(socketFactoryWithCustomCa(net.customCaPem));
+        }
+    }
+
+    public static int countPemCertificates(String pem) {
+        if (pem == null || pem.trim().isEmpty()) return 0;
+        try {
+            CertificateFactory cf = CertificateFactory.getInstance("X.509");
+            Collection<? extends Certificate> certs = cf.generateCertificates(
+                    new ByteArrayInputStream(pem.getBytes(StandardCharsets.UTF_8)));
+            return certs.size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static SSLSocketFactory socketFactoryWithCustomCa(String pem) throws Exception {
+        CertificateFactory cf = CertificateFactory.getInstance("X.509");
+        Collection<? extends Certificate> certs = cf.generateCertificates(
+                new ByteArrayInputStream(pem.getBytes(StandardCharsets.UTF_8)));
+        if (certs.isEmpty()) throw new IllegalArgumentException("No valid X.509 certificates in custom CA PEM");
+
+        KeyStore customKs = KeyStore.getInstance(KeyStore.getDefaultType());
+        customKs.load(null, null);
+        int idx = 0;
+        for (Certificate cert : certs) customKs.setCertificateEntry("ca-" + (idx++), cert);
+
+        TrustManagerFactory customTmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        customTmf.init(customKs);
+        TrustManagerFactory defaultTmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        defaultTmf.init((KeyStore) null);
+
+        X509TrustManager customTm = firstX509(customTmf.getTrustManagers());
+        X509TrustManager defaultTm = firstX509(defaultTmf.getTrustManagers());
+        X509TrustManager composite = new X509TrustManager() {
+            @Override public void checkClientTrusted(X509Certificate[] chain, String authType)
+                    throws CertificateException {
+                defaultTm.checkClientTrusted(chain, authType);
+            }
+
+            @Override public void checkServerTrusted(X509Certificate[] chain, String authType)
+                    throws CertificateException {
+                try {
+                    defaultTm.checkServerTrusted(chain, authType);
+                } catch (CertificateException primary) {
+                    customTm.checkServerTrusted(chain, authType);
+                }
+            }
+
+            @Override public X509Certificate[] getAcceptedIssuers() {
+                X509Certificate[] a = defaultTm.getAcceptedIssuers();
+                X509Certificate[] b = customTm.getAcceptedIssuers();
+                X509Certificate[] out = new X509Certificate[a.length + b.length];
+                System.arraycopy(a, 0, out, 0, a.length);
+                System.arraycopy(b, 0, out, a.length, b.length);
+                return out;
+            }
+        };
+
+        SSLContext sc = SSLContext.getInstance("TLS");
+        sc.init(null, new TrustManager[]{composite}, new SecureRandom());
+        return sc.getSocketFactory();
+    }
+
+    private static X509TrustManager firstX509(TrustManager[] list) {
+        for (TrustManager tm : list) {
+            if (tm instanceof X509TrustManager) return (X509TrustManager) tm;
+        }
+        throw new IllegalStateException("No X509TrustManager available");
     }
 
     private static boolean isCancelled(Cancellation cancellation) {

@@ -3,6 +3,8 @@ package com.icl.droidpostman.presentation;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -12,9 +14,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.icl.droidpostman.di.AppContainer;
+import com.icl.droidpostman.domain.gateway.HttpGateway;
 import com.icl.droidpostman.domain.model.ApiRequest;
 import com.icl.droidpostman.domain.model.Environment;
 import com.icl.droidpostman.domain.model.RequestCollection;
+import com.icl.droidpostman.domain.usecase.AssertionEvaluator;
+import com.icl.droidpostman.domain.usecase.CollectionRunner;
 import com.icl.droidpostman.presentation.ui.Dialogs;
 import com.icl.droidpostman.presentation.ui.Ui;
 import java.io.IOException;
@@ -118,6 +123,7 @@ final class CollectionsScreen implements Screen {
         header.addView(name, Ui.weight(1));
         TextView count = Ui.badge(ctx, String.valueOf(c.requests.size()), Ui.ACCENT, Ui.ACCENT_SOFT);
         header.addView(count, Ui.wrap());
+        if (!c.requests.isEmpty()) header.addView(action("Run", Ui.OK, v -> runCollection(c)));
         header.addView(action("Export", Ui.INFO, v -> exportMenu(c)));
         header.addView(action("Rename", Ui.MUTED, v ->
                 Dialogs.prompt(ctx, "Rename collection", "Name", c.name, n -> {
@@ -137,8 +143,18 @@ final class CollectionsScreen implements Screen {
             Ui.pad(empty, 12, 10);
             card.addView(empty);
         }
+        String lastFolder = null;
         for (ApiRequest r : c.requests) {
             if (!colMatch && !matchesRequest(r)) continue;
+            String folder = r.folder == null ? "" : r.folder.trim();
+            if (!folder.isEmpty() && !folder.equals(lastFolder)) {
+                card.addView(Ui.divider(ctx));
+                TextView fh = Ui.bold(ctx, "▸ " + folder, 11, Ui.MUTED);
+                fh.setBackgroundColor(Ui.SURFACE);
+                Ui.pad(fh, 12, 6);
+                card.addView(fh, Ui.fill());
+            }
+            lastFolder = folder;
             card.addView(Ui.divider(ctx));
             String title = r.displayName();
             String subtitle = title.equals(r.url) ? null : r.url;
@@ -166,6 +182,7 @@ final class CollectionsScreen implements Screen {
 
     private boolean matchesRequest(ApiRequest r) {
         return r.displayName().toLowerCase(Locale.US).contains(query)
+                || (r.folder != null && r.folder.toLowerCase(Locale.US).contains(query))
                 || r.url.toLowerCase(Locale.US).contains(query)
                 || r.method.toLowerCase(Locale.US).contains(query);
     }
@@ -212,6 +229,65 @@ final class CollectionsScreen implements Screen {
         } catch (IOException e) {
             Toast.makeText(ctx, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void runCollection(RequestCollection c) {
+        Handler main = new Handler(Looper.getMainLooper());
+        LinearLayout box = Ui.column(ctx);
+        Ui.pad(box, 14);
+        TextView summary = Ui.bold(ctx, "Running 0/" + c.requests.size() + "…", 13, Ui.INFO);
+        box.addView(summary, Ui.fill());
+        LinearLayout rows = Ui.column(ctx);
+        box.addView(rows, Ui.fillWithTop(ctx, 8));
+        ScrollView sv = new ScrollView(ctx);
+        sv.addView(box);
+
+        HttpGateway.Cancellation cancel = new HttpGateway.Cancellation();
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(ctx)
+                .setTitle("Run: " + c.name)
+                .setView(sv)
+                .setPositiveButton("Close", (d, w) -> cancel.cancel())
+                .setOnCancelListener(d -> cancel.cancel())
+                .show();
+
+        int[] stats = new int[3]; // passed, failed, totalMs
+        app.io.submit(() -> {
+            Environment env = app.environments.active();
+            app.collectionRunner.run(c, env, cancel, (idx, total, step) -> main.post(() -> {
+                if (!dialog.isShowing()) return;
+                if (step.passed) stats[0]++; else stats[1]++;
+                stats[2] += (int) step.timeMs;
+                summary.setText((idx + 1) + "/" + total + " done  ·  "
+                        + stats[0] + " pass, " + stats[1] + " fail  ·  " + stats[2] + " ms");
+                summary.setTextColor(stats[1] > 0 ? Ui.ERR : Ui.OK);
+
+                LinearLayout row = Ui.column(ctx);
+                row.setBackground(Ui.rounded(ctx, step.passed ? Ui.OK_SOFT : Ui.ERR_SOFT, Ui.LINE, 6));
+                Ui.pad(row, 8, 6);
+                String statusStr = step.error != null ? "ERR" : String.valueOf(step.code);
+                row.addView(Ui.bold(ctx,
+                        (step.passed ? "PASS  " : "FAIL  ") + step.method + " " + step.name
+                                + "  (" + statusStr + ", " + step.timeMs + " ms)",
+                        12, step.passed ? Ui.OK : Ui.ERR));
+                if (step.error != null) {
+                    row.addView(Ui.text(ctx, step.error, 11, Ui.ERR));
+                } else {
+                    for (AssertionEvaluator.Result a : step.assertions) {
+                        if (!a.passed) {
+                            row.addView(Ui.text(ctx, "✗ " + a.rule + " → " + a.detail, 11, Ui.ERR));
+                        }
+                    }
+                }
+                rows.addView(row, Ui.fillWithTop(ctx, 6));
+            }));
+            main.post(() -> {
+                if (!dialog.isShowing()) return;
+                if (cancel.isCancelled()) {
+                    summary.setText("Stopped  ·  " + stats[0] + " pass, " + stats[1] + " fail");
+                    summary.setTextColor(Ui.WARN);
+                }
+            });
+        });
     }
 
     private void exportMenu(RequestCollection c) {

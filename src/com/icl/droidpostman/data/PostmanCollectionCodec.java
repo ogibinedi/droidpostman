@@ -27,8 +27,10 @@ public final class PostmanCollectionCodec implements CollectionCodec {
                     .put("name", col.name)
                     .put("schema", SCHEMA);
             JSONArray items = new JSONArray();
+            java.util.Map<String, JSONArray> folders = new java.util.LinkedHashMap<>();
             for (ApiRequest r : col.requests) {
-                items.put(encodeItem(r, includeSecrets));
+                JSONArray target = ensureFolderArray(items, folders, r.folder);
+                target.put(encodeItem(r, includeSecrets));
             }
             JSONObject root = new JSONObject().put("info", info).put("item", items);
             if (!col.variables.isEmpty()) {
@@ -176,27 +178,54 @@ public final class PostmanCollectionCodec implements CollectionCodec {
         return own;
     }
 
+    private static JSONArray ensureFolderArray(JSONArray rootItems,
+                                                 java.util.Map<String, JSONArray> folderIndex,
+                                                 String folderPath) throws JSONException {
+        if (folderPath == null || folderPath.trim().isEmpty()) return rootItems;
+        String[] segments = folderPath.split("/");
+        JSONArray parent = rootItems;
+        StringBuilder key = new StringBuilder();
+        for (String raw : segments) {
+            String seg = raw.trim();
+            if (seg.isEmpty()) continue;
+            if (key.length() > 0) key.append(" / ");
+            key.append(seg);
+            String fullKey = key.toString();
+            JSONArray existing = folderIndex.get(fullKey);
+            if (existing != null) {
+                parent = existing;
+                continue;
+            }
+            JSONArray children = new JSONArray();
+            parent.put(new JSONObject().put("name", seg).put("item", children));
+            folderIndex.put(fullKey, children);
+            parent = children;
+        }
+        return parent;
+    }
+
     private static void readItems(JSONArray items, String prefix, JSONObject inheritedAuth, List<ApiRequest> out) {
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
             String itemName = item.optString("name", "").trim();
-            String fullName = prefix.isEmpty() ? itemName : (itemName.isEmpty() ? prefix : prefix + " / " + itemName);
             JSONArray children = item.optJSONArray("item");
             if (children != null) {
+                String nextPrefix = prefix.isEmpty() ? itemName : (itemName.isEmpty() ? prefix : prefix + " / " + itemName);
                 JSONObject folderAuth = resolveAuth(item.optJSONObject("auth"), inheritedAuth);
-                readItems(children, fullName, folderAuth, out);
+                readItems(children, nextPrefix, folderAuth, out);
                 continue;
             }
             JSONObject reqObj = item.optJSONObject("request");
             if (reqObj == null) continue;
-            out.add(decodeRequest(fullName, reqObj, inheritedAuth));
+            out.add(decodeRequest(prefix, itemName, reqObj, inheritedAuth));
         }
     }
 
-    private static ApiRequest decodeRequest(String name, JSONObject reqObj, JSONObject inheritedAuth) {
+    private static ApiRequest decodeRequest(String folder, String name, JSONObject reqObj, JSONObject inheritedAuth) {
         ApiRequest r = new ApiRequest();
         r.id = UUID.randomUUID().toString();
+        r.folder = folder == null ? "" : folder;
         r.name = name;
         r.method = reqObj.optString("method", "GET").toUpperCase();
 

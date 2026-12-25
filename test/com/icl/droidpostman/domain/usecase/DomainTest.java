@@ -35,6 +35,9 @@ public final class DomainTest {
         testCookieJar();
         testResponseDetection();
         testVersionComparator();
+        testPassphraseCrypto();
+        testAssertionsAndRunner();
+        testOAuth2TokenHelper();
         System.out.println("PASS: " + passed + " domain assertions");
     }
 
@@ -185,6 +188,15 @@ public final class DomainTest {
                 "{\"token\":\"\"}", "mask very long secret without stack overflow");
         eq(RequestAssembler.maskSecrets("password=abc&user=x"),
                 "password=&user=x", "mask secret at start of text body");
+        ok(RequestAssembler.isSensitiveFieldName("refreshToken"), "refreshToken is sensitive field");
+        ok(RequestAssembler.isSensitiveFieldName("accessToken"), "accessToken is sensitive field");
+        ok(RequestAssembler.isSensitiveFieldName("clientSecret"), "clientSecret is sensitive field");
+        eq(RequestAssembler.maskSecrets("{\"refreshToken\":\"rt\",\"pin\":1234,\"token\":987654,\"ok\":42}"),
+                "{\"refreshToken\":\"\",\"pin\":null,\"token\":null,\"ok\":42}",
+                "mask camelCase and numeric JSON secrets");
+        eq(RequestAssembler.maskSecrets("refreshToken=rt&otp=555111&user=igoy"),
+                "refreshToken=&otp=&user=igoy",
+                "mask camelCase and numeric form secrets");
     }
 
     private static void testCurlRoundTrip() {
@@ -257,6 +269,19 @@ public final class DomainTest {
                 Collections.singletonList("sid=; Path=/; Max-Age=0"));
         eq(jar.count(), 2, "Max-Age=0 deletes cookie");
 
+        // Expires header (future keeps, past deletes) + snapshot/restore round-trip
+        jar.saveFrom("https://api.example.com/",
+                Collections.singletonList("exp_ok=1; Expires=Wed, 21 Oct 2035 07:28:00 GMT"));
+        jar.saveFrom("https://api.example.com/",
+                Collections.singletonList("exp_old=1; Expires=Wed, 21 Oct 2020 07:28:00 GMT"));
+        eq(jar.count(), 3, "Expires keeps future and drops past");
+        java.util.List<InMemoryCookieJar.Entry> snap = jar.snapshot();
+        InMemoryCookieJar restored = new InMemoryCookieJar();
+        restored.restore(snap);
+        eq(restored.count(), 3, "snapshot/restore preserves active cookies");
+        ok(restored.headerFor("https://api.example.com/tasks").contains("exp_ok=1"), "restored cookie replayed");
+        ok(!jar.isPersistent(), "InMemoryCookieJar defaults non-persistent");
+
         jar.clear();
         eq(jar.count(), 0, "clear removes all cookies");
     }
@@ -303,5 +328,102 @@ public final class DomainTest {
         ok(VersionComparator.isNewer("0.4.1", 6, "0.4.1", 5), "same semver higher build newer");
         ok(!VersionComparator.isNewer("0.4.1", 5, "0.4.1", 5), "equal version not newer");
         ok(!VersionComparator.isNewer("0.4.0", 4, "0.4.1", 5), "older version not newer");
+    }
+
+    private static void testPassphraseCrypto() {
+        try {
+            String plain = "{\"name\":\"Prod\",\"values\":[{\"key\":\"tok\",\"value\":\"s3cr3t\"}]}";
+            String enc = PassphraseCrypto.encrypt(plain, "hunter2!");
+            ok(PassphraseCrypto.isEncrypted(enc), "encrypted envelope detected");
+            ok(!enc.contains("s3cr3t"), "ciphertext hides secret");
+            eq(PassphraseCrypto.decrypt(enc, "hunter2!"), plain, "decrypt round-trip");
+            boolean wrongFailed = false;
+            try {
+                PassphraseCrypto.decrypt(enc, "wrong");
+            } catch (Exception e) {
+                wrongFailed = true;
+            }
+            ok(wrongFailed, "wrong passphrase rejected");
+            boolean tamperFailed = false;
+            try {
+                String tampered = enc.substring(0, enc.length() - 2) + (enc.endsWith("A") ? "B" : "A") + "=";
+                PassphraseCrypto.decrypt(tampered, "hunter2!");
+            } catch (Exception e) {
+                tamperFailed = true;
+            }
+            ok(tamperFailed, "tampered payload rejected");
+        } catch (Exception e) {
+            throw new AssertionError("PassphraseCrypto failed", e);
+        }
+    }
+
+    private static void testAssertionsAndRunner() {
+        ApiResponse res = new ApiResponse();
+        res.code = 200;
+        res.timeMs = 120;
+        res.body = "{\"ok\":true,\"user\":{\"name\":\"igoy\"},\"items\":[{\"id\":1},{\"id\":2}]}";
+
+        java.util.List<AssertionEvaluator.Result> checks = AssertionEvaluator.evaluate(res,
+                "# comment\n"
+                + "status == 200\n"
+                + "time < 500\n"
+                + "body contains igoy\n"
+                + "json $.user.name == igoy\n"
+                + "json $.items[1].id == 2\n"
+                + "json $.missing exists");
+        eq(checks.size(), 6, "parsed 6 assertions");
+        ok(checks.get(0).passed, "status == 200 passes");
+        ok(checks.get(1).passed, "time < 500 passes");
+        ok(checks.get(2).passed, "body contains passes");
+        ok(checks.get(3).passed, "json $.user.name == igoy passes");
+        ok(checks.get(4).passed, "json $.items[1].id == 2 passes");
+        ok(!checks.get(5).passed, "json $.missing exists fails");
+
+        com.icl.droidpostman.domain.model.RequestCollection col =
+                new com.icl.droidpostman.domain.model.RequestCollection("Suite");
+        ApiRequest r1 = new ApiRequest();
+        r1.name = "Ok";
+        r1.url = "https://api.test/ok";
+        r1.assertions = "status == 200";
+        ApiRequest r2 = new ApiRequest();
+        r2.name = "Fail";
+        r2.url = "https://api.test/fail";
+        r2.assertions = "status == 201";
+        col.requests.add(r1);
+        col.requests.add(r2);
+
+        CollectionRunner runner = new CollectionRunner(req -> {
+            ApiResponse out = new ApiResponse();
+            out.code = 200;
+            out.timeMs = 10;
+            out.body = "{}";
+            return out;
+        });
+        java.util.List<CollectionRunner.StepResult> results = runner.run(col, null, null, null);
+        eq(results.size(), 2, "runner ran 2 requests");
+        ok(results.get(0).passed, "runner step 1 passed");
+        ok(!results.get(1).passed, "runner step 2 failed assertion");
+    }
+
+    private static void testOAuth2TokenHelper() {
+        OAuth2TokenHelper.TokenRequest tr = new OAuth2TokenHelper.TokenRequest();
+        tr.grantType = "client_credentials";
+        tr.clientId = "cid";
+        tr.clientSecret = "csec";
+        tr.scope = "read write";
+        eq(OAuth2TokenHelper.buildFormBody(tr),
+                "grant_type=client_credentials&client_id=cid&client_secret=csec&scope=read+write",
+                "oauth2 form body");
+
+        OAuth2TokenHelper.TokenResult ok = OAuth2TokenHelper.parseTokenResponse(200,
+                "{\"access_token\":\"at_123\",\"refresh_token\":\"rt_456\",\"expires_in\":3600}");
+        ok(!ok.isError(), "oauth2 parse ok");
+        eq(ok.accessToken, "at_123", "oauth2 access_token");
+        eq(ok.refreshToken, "rt_456", "oauth2 refresh_token");
+        eq(ok.expiresIn, "3600", "oauth2 expires_in");
+
+        OAuth2TokenHelper.TokenResult fail = OAuth2TokenHelper.parseTokenResponse(401,
+                "{\"error\":\"invalid_client\",\"error_description\":\"Bad secret\"}");
+        ok(fail.isError() && fail.error.equals("Bad secret"), "oauth2 parse error");
     }
 }

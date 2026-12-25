@@ -9,6 +9,8 @@ public final class ApiRequest {
 
     public String id = UUID.randomUUID().toString();
     public String name = "";
+    /** Optional nested folder path separated by " / ", e.g. "Auth / V2". */
+    public String folder = "";
     public String method = "GET";
     public String url = "";
     public List<KeyValue> params = new ArrayList<>();
@@ -22,12 +24,15 @@ public final class ApiRequest {
     public List<KeyValue> form = new ArrayList<>();
     public int timeoutSec = 30;
     public boolean followRedirects = true;
+    /** Optional newline-separated assertions evaluated in Collection Runner and request viewer. */
+    public String assertions = "";
     public long createdAt = System.currentTimeMillis();
 
     public ApiRequest copy() {
         ApiRequest c = new ApiRequest();
         c.id = id;
         c.name = name;
+        c.folder = folder == null ? "" : folder;
         c.method = method;
         c.url = url;
         c.params = copyList(params);
@@ -40,6 +45,7 @@ public final class ApiRequest {
         c.form = copyList(form);
         c.timeoutSec = timeoutSec;
         c.followRedirects = followRedirects;
+        c.assertions = assertions == null ? "" : assertions;
         c.createdAt = createdAt;
         return c;
     }

@@ -69,11 +69,13 @@ final class JsonMapper {
             else if (r.authType == AuthType.BASIC || r.authType == AuthType.API_KEY) authB = cipher.encrypt(authB);
         }
         return new JSONObject()
-                .put("id", r.id).put("name", r.name).put("method", r.method).put("url", r.url)
+                .put("id", r.id).put("name", r.name).put("folder", r.folder == null ? "" : r.folder)
+                .put("method", r.method).put("url", r.url)
                 .put("params", pairs(r.params, cipher)).put("headers", pairs(r.headers, cipher, true))
                 .put("authType", r.authType.name()).put("authA", authA).put("authB", authB)
                 .put("bodyType", r.bodyType.name()).put("body", r.body).put("form", pairs(r.form, cipher))
                 .put("timeoutSec", r.timeoutSec).put("followRedirects", r.followRedirects)
+                .put("assertions", r.assertions == null ? "" : r.assertions)
                 .put("createdAt", r.createdAt);
     }
 
@@ -81,6 +83,7 @@ final class JsonMapper {
         ApiRequest r = new ApiRequest();
         r.id = o.optString("id", r.id);
         r.name = o.optString("name");
+        r.folder = o.optString("folder", "");
         r.method = o.optString("method", "GET");
         r.url = o.optString("url");
         r.params = pairs(o.optJSONArray("params"), cipher);
@@ -97,6 +100,7 @@ final class JsonMapper {
         r.form = pairs(o.optJSONArray("form"), cipher);
         r.timeoutSec = Math.max(1, o.optInt("timeoutSec", 30));
         r.followRedirects = o.optBoolean("followRedirects", true);
+        r.assertions = o.optString("assertions", "");
         r.createdAt = o.optLong("createdAt", r.createdAt);
         return r;
     }

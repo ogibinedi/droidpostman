@@ -35,6 +35,7 @@ import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import com.icl.droidpostman.data.HttpUrlConnectionGateway;
 import com.icl.droidpostman.di.AppContainer;
 import com.icl.droidpostman.domain.gateway.HttpGateway;
 import com.icl.droidpostman.domain.model.ApiRequest;
@@ -42,9 +43,11 @@ import com.icl.droidpostman.domain.model.ApiResponse;
 import com.icl.droidpostman.domain.model.AuthType;
 import com.icl.droidpostman.domain.model.BodyType;
 import com.icl.droidpostman.domain.model.KeyValue;
+import com.icl.droidpostman.domain.model.NetworkConfig;
 import com.icl.droidpostman.domain.model.RequestCollection;
 import com.icl.droidpostman.domain.usecase.CurlParser;
 import com.icl.droidpostman.domain.usecase.JsonFormatter;
+import com.icl.droidpostman.domain.usecase.OAuth2TokenHelper;
 import com.icl.droidpostman.domain.usecase.RequestAssembler;
 import com.icl.droidpostman.domain.usecase.VariableResolver;
 import com.icl.droidpostman.presentation.ui.Dialogs;
@@ -65,13 +68,13 @@ final class RequestScreen implements Screen {
     private final ScrollView root;
 
     private final Spinner method, authType, bodyType;
-    private final EditText url, authA, authB, body, timeoutInput;
-    private final CheckBox showAuthSecrets, followRedirects;
+    private final EditText url, authA, authB, body, timeoutInput, assertionsInput;
+    private final CheckBox showAuthSecrets, followRedirects, persistCookies;
     private final KeyValueEditor params, headers, formEditor, multipartEditor;
     private final TextView bodyNoneHint;
     private final LinearLayout bodyTextBox;
     private final View[] panels;
-    private final Button sendButton, prettyToggle, cookiesBtn;
+    private final Button sendButton, prettyToggle, cookiesBtn, networkBtn;
     private final LinearLayout findBar;
     private final EditText findInput;
     private final TextView findCount;
@@ -85,6 +88,19 @@ final class RequestScreen implements Screen {
     private boolean prettyMode = true;
     private boolean fullPreview;
     private String findQuery = "";
+
+    private static final int MAX_TABS = 10;
+
+    private static final class TabState {
+        ApiRequest request = new ApiRequest();
+        ApiResponse response;
+        int respTab;
+        boolean prettyMode = true;
+    }
+
+    private final List<TabState> tabs = new ArrayList<>();
+    private int activeTabIndex;
+    private final LinearLayout tabStrip;
 
     private ApiRequest current = new ApiRequest();
     private HttpGateway.Cancellation activeCancel;
@@ -102,6 +118,14 @@ final class RequestScreen implements Screen {
 
         LinearLayout col = Ui.column(ctx);
         Ui.pad(col, 12);
+
+        // Multi-tab request strip
+        HorizontalScrollView tabScroll = new HorizontalScrollView(ctx);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabStrip = Ui.row(ctx);
+        tabScroll.addView(tabStrip);
+        col.addView(tabScroll, Ui.fill());
+        tabs.add(new TabState());
 
         // Request composer card
         LinearLayout composer = Ui.card(ctx);
@@ -133,7 +157,7 @@ final class RequestScreen implements Screen {
                 Ui.weight(ctx, 1, 4, 0, 0, 0));
         composer.addView(curlRow, Ui.fillWithTop(ctx, 8));
 
-        col.addView(composer, Ui.fill());
+        col.addView(composer, Ui.fillWithTop(ctx, 8));
 
         // Request config tabs card
         LinearLayout configCard = Ui.card(ctx);
@@ -180,11 +204,25 @@ final class RequestScreen implements Screen {
 
         timeoutInput = Ui.input(ctx, "30");
         timeoutInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        assertionsInput = Ui.input(ctx, "status == 200\njson $.ok == true\ntime < 1000");
+        assertionsInput.setSingleLine(false);
+        assertionsInput.setMinLines(3);
+        assertionsInput.setGravity(Gravity.TOP | Gravity.START);
+        assertionsInput.setTypeface(Typeface.MONOSPACE);
+        assertionsInput.setTextSize(11);
         followRedirects = new CheckBox(ctx);
         followRedirects.setText("Follow HTTP redirects (301/302/303/307/308)");
         followRedirects.setTextColor(Ui.TEXT);
         followRedirects.setTextSize(13);
+        persistCookies = new CheckBox(ctx);
+        persistCookies.setText("Persist cookies across restarts (encrypted)");
+        persistCookies.setTextColor(Ui.TEXT);
+        persistCookies.setTextSize(13);
+        persistCookies.setChecked(app.cookies.isPersistent());
+        persistCookies.setOnCheckedChangeListener((btn, checked) -> app.cookies.setPersistent(checked));
         cookiesBtn = Ui.subtleButton(ctx, "Cookies (0)", v -> manageCookies());
+        networkBtn = Ui.subtleButton(ctx, "Proxy & SSL…", v -> manageNetwork());
+        updateNetworkBtnLabel();
 
         panels = new View[]{params, headers, authPanel(), bodyPanel(), optionsPanel()};
         Tabs requestTabs = new Tabs(ctx, new String[]{"Params", "Headers", "Auth", "Body", "Opts"}, this::showPanel);
@@ -278,6 +316,98 @@ final class RequestScreen implements Screen {
         root.addView(col);
         load(current);
         resetResponseView();
+        renderTabStrip();
+    }
+
+    private void renderTabStrip() {
+        tabStrip.removeAllViews();
+        for (int i = 0; i < tabs.size(); i++) {
+            final int idx = i;
+            TabState st = tabs.get(i);
+            ApiRequest r = i == activeTabIndex ? collect() : st.request;
+            boolean active = i == activeTabIndex;
+            LinearLayout chip = Ui.row(ctx);
+            chip.setBackground(Ui.rounded(ctx, active ? Ui.ACCENT_SOFT : Ui.CARD,
+                    active ? Ui.ACCENT : Ui.LINE, 8));
+            Ui.pad(chip, 8, 5);
+            String title = tabLabel(r, i);
+            TextView tv = Ui.bold(ctx, title, 11, active ? Ui.ACCENT : Ui.MUTED);
+            chip.addView(tv, Ui.wrap());
+            if (tabs.size() > 1) {
+                TextView close = Ui.bold(ctx, " ×", 12, Ui.MUTED);
+                close.setOnClickListener(v -> closeTab(idx));
+                chip.addView(close, Ui.wrap());
+            }
+            chip.setOnClickListener(v -> switchTab(idx));
+            LinearLayout.LayoutParams lp = Ui.wrap();
+            lp.rightMargin = Ui.dp(ctx, 6);
+            tabStrip.addView(chip, lp);
+        }
+        if (tabs.size() < MAX_TABS) {
+            TextView add = Ui.bold(ctx, "+", 14, Ui.ACCENT);
+            add.setBackground(Ui.rounded(ctx, Ui.SURFACE, Ui.LINE, 8));
+            Ui.pad(add, 10, 4);
+            add.setOnClickListener(v -> addTab());
+            tabStrip.addView(add, Ui.wrap());
+        }
+    }
+
+    private static String tabLabel(ApiRequest r, int idx) {
+        String name = r.name != null && !r.name.trim().isEmpty() ? r.name.trim() : "Tab " + (idx + 1);
+        if (name.length() > 14) name = name.substring(0, 13) + "…";
+        return r.method + " " + name;
+    }
+
+    private void saveActiveTabState() {
+        if (activeTabIndex < 0 || activeTabIndex >= tabs.size()) return;
+        TabState st = tabs.get(activeTabIndex);
+        st.request = collect();
+        st.response = lastResponse;
+        st.respTab = respTab;
+        st.prettyMode = prettyMode;
+    }
+
+    private void switchTab(int idx) {
+        if (idx == activeTabIndex || idx < 0 || idx >= tabs.size()) return;
+        saveActiveTabState();
+        activeTabIndex = idx;
+        TabState st = tabs.get(idx);
+        load(st.request);
+        lastResponse = st.response;
+        respTab = st.respTab;
+        prettyMode = st.prettyMode;
+        prettyToggle.setText(prettyMode ? "Pretty" : "Raw");
+        if (lastResponse == null) resetResponseView();
+        else renderResponse();
+        renderTabStrip();
+    }
+
+    private void addTab() {
+        if (tabs.size() >= MAX_TABS) return;
+        saveActiveTabState();
+        TabState st = new TabState();
+        tabs.add(st);
+        activeTabIndex = tabs.size() - 1;
+        load(st.request);
+        lastResponse = null;
+        resetResponseView();
+        renderTabStrip();
+    }
+
+    private void closeTab(int idx) {
+        if (tabs.size() <= 1) return;
+        tabs.remove(idx);
+        if (activeTabIndex >= tabs.size()) activeTabIndex = tabs.size() - 1;
+        else if (idx < activeTabIndex) activeTabIndex--;
+        TabState st = tabs.get(activeTabIndex);
+        load(st.request);
+        lastResponse = st.response;
+        respTab = st.respTab;
+        prettyMode = st.prettyMode;
+        prettyToggle.setText(prettyMode ? "Pretty" : "Raw");
+        if (lastResponse == null) resetResponseView();
+        else renderResponse();
+        renderTabStrip();
     }
 
     @Override public View view() { return root; }
@@ -310,10 +440,12 @@ final class RequestScreen implements Screen {
             multipartEditor.setItems(new ArrayList<>());
         }
         timeoutInput.setText(String.valueOf(Math.max(1, current.timeoutSec)));
+        assertionsInput.setText(current.assertions == null ? "" : current.assertions);
         followRedirects.setChecked(current.followRedirects);
         updateAuthHints();
         updateBodyPanel();
         onEnvChanged.run();
+        if (tabStrip != null) renderTabStrip();
     }
 
     private ApiRequest collect() {
@@ -334,6 +466,7 @@ final class RequestScreen implements Screen {
             r.timeoutSec = 30;
         }
         r.followRedirects = followRedirects.isChecked();
+        r.assertions = assertionsInput.getText().toString();
         return r;
     }
 
@@ -343,11 +476,79 @@ final class RequestScreen implements Screen {
         l.addView(authA, Ui.fillWithTop(ctx, 8));
         l.addView(authB, Ui.fillWithTop(ctx, 8));
         l.addView(showAuthSecrets, Ui.fillWithTop(ctx, 6));
+        l.addView(Ui.subtleButton(ctx, "Get OAuth 2.0 Token…", v -> openOAuthDialog()), Ui.fillWithTop(ctx, 8));
         authType.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { updateAuthHints(); }
             @Override public void onNothingSelected(AdapterView<?> p) {}
         });
         return l;
+    }
+
+    private void openOAuthDialog() {
+        LinearLayout box = Ui.column(ctx);
+        Ui.pad(box, 16);
+        Spinner grant = Ui.spinner(ctx, OAuth2TokenHelper.GRANTS);
+        EditText tokenUrl = Ui.input(ctx, "Token URL (https://auth.example.com/oauth/token)");
+        tokenUrl.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        EditText clientId = Ui.input(ctx, "Client ID");
+        EditText clientSecret = Ui.input(ctx, "Client Secret");
+        clientSecret.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText scope = Ui.input(ctx, "Scope (optional)");
+        EditText username = Ui.input(ctx, "Username");
+        EditText password = Ui.input(ctx, "Password");
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText refreshToken = Ui.input(ctx, "Refresh token");
+        username.setVisibility(View.GONE);
+        password.setVisibility(View.GONE);
+        refreshToken.setVisibility(View.GONE);
+
+        grant.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                boolean isPw = pos == 1;
+                boolean isRt = pos == 2;
+                username.setVisibility(isPw ? View.VISIBLE : View.GONE);
+                password.setVisibility(isPw ? View.VISIBLE : View.GONE);
+                refreshToken.setVisibility(isRt ? View.VISIBLE : View.GONE);
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+
+        box.addView(grant, Ui.fill());
+        box.addView(tokenUrl, Ui.fillWithTop(ctx, 8));
+        box.addView(clientId, Ui.fillWithTop(ctx, 6));
+        box.addView(clientSecret, Ui.fillWithTop(ctx, 6));
+        box.addView(scope, Ui.fillWithTop(ctx, 6));
+        box.addView(username, Ui.fillWithTop(ctx, 6));
+        box.addView(password, Ui.fillWithTop(ctx, 6));
+        box.addView(refreshToken, Ui.fillWithTop(ctx, 6));
+
+        Dialogs.custom(ctx, "OAuth 2.0 Token", box, () -> {
+            OAuth2TokenHelper.TokenRequest tr = new OAuth2TokenHelper.TokenRequest();
+            tr.grantType = OAuth2TokenHelper.GRANTS[grant.getSelectedItemPosition()];
+            tr.tokenUrl = tokenUrl.getText().toString().trim();
+            tr.clientId = clientId.getText().toString().trim();
+            tr.clientSecret = clientSecret.getText().toString();
+            tr.scope = scope.getText().toString().trim();
+            tr.username = username.getText().toString();
+            tr.password = password.getText().toString();
+            tr.refreshToken = refreshToken.getText().toString().trim();
+            Toast.makeText(ctx, "Requesting token…", Toast.LENGTH_SHORT).show();
+            app.io.submit(() -> {
+                OAuth2TokenHelper.TokenResult res = OAuth2TokenHelper.fetch(app.httpGateway, tr);
+                main.post(() -> {
+                    if (res.isError()) {
+                        Toast.makeText(ctx, "OAuth failed: " + res.error, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    authType.setSelection(AuthType.BEARER.ordinal());
+                    authA.setText(res.accessToken);
+                    updateAuthHints();
+                    String info = "Bearer token applied"
+                            + (res.expiresIn != null ? " (expires in " + res.expiresIn + "s)" : "");
+                    Toast.makeText(ctx, info, Toast.LENGTH_LONG).show();
+                });
+            });
+        });
     }
 
     private void updateAuthHints() {
@@ -415,7 +616,11 @@ final class RequestScreen implements Screen {
         l.addView(followRedirects, Ui.fillWithTop(ctx, 10));
         l.addView(Ui.divider(ctx), Ui.fillWithTop(ctx, 10));
         l.addView(cookiesBtn, Ui.fillWithTop(ctx, 10));
-        TextView hint = Ui.text(ctx, "Applies to both connect and read timeouts. Cookies are stored per session.", 11, Ui.MUTED);
+        l.addView(persistCookies, Ui.fillWithTop(ctx, 6));
+        l.addView(networkBtn, Ui.fillWithTop(ctx, 8));
+        l.addView(Ui.bold(ctx, "Assertions (one per line)", 12, Ui.MUTED), Ui.fillWithTop(ctx, 10));
+        l.addView(assertionsInput, Ui.fillWithTop(ctx, 4));
+        TextView hint = Ui.text(ctx, "Supports: status == 200, time < 1000, body contains ok, json $.a.b == val.", 11, Ui.MUTED);
         hint.setPadding(0, Ui.dp(ctx, 6), 0, 0);
         l.addView(hint);
         return l;
@@ -423,6 +628,84 @@ final class RequestScreen implements Screen {
 
     private void updateCookieCount() {
         cookiesBtn.setText("Cookies (" + app.cookies.count() + ")");
+    }
+
+    private void updateNetworkBtnLabel() {
+        NetworkConfig cfg = app.networkSettings.load();
+        networkBtn.setText(cfg.isCustomized() ? "Proxy & SSL (active)" : "Proxy & SSL…");
+    }
+
+    private void manageNetwork() {
+        final NetworkConfig cfg = app.networkSettings.load();
+        LinearLayout box = Ui.column(ctx);
+        Ui.pad(box, 16);
+
+        CheckBox proxyOn = new CheckBox(ctx);
+        proxyOn.setText("Use HTTP/HTTPS proxy");
+        proxyOn.setTextColor(Ui.TEXT);
+        proxyOn.setChecked(cfg.proxyEnabled);
+
+        EditText host = Ui.input(ctx, "Proxy host (e.g. 127.0.0.1)");
+        host.setText(cfg.proxyHost);
+        EditText port = Ui.input(ctx, "Port (e.g. 8888)");
+        port.setInputType(InputType.TYPE_CLASS_NUMBER);
+        port.setText(String.valueOf(cfg.proxyPort > 0 ? cfg.proxyPort : 8080));
+
+        CheckBox insecureSsl = new CheckBox(ctx);
+        insecureSsl.setText("Allow self-signed / insecure SSL (staging only)");
+        insecureSsl.setTextColor(Ui.WARN);
+        insecureSsl.setChecked(cfg.allowInsecureSsl);
+        insecureSsl.setOnCheckedChangeListener((btn, checked) -> {
+            if (checked) {
+                Toast.makeText(ctx, "Warning: disables TLS certificate verification!", Toast.LENGTH_LONG).show();
+            }
+        });
+
+        final String[] pendingCa = new String[]{cfg.customCaPem};
+        int certCount = HttpUrlConnectionGateway.countPemCertificates(pendingCa[0]);
+        TextView caStatus = Ui.text(ctx,
+                certCount > 0 ? certCount + " custom CA certificate(s) loaded" : "No custom CA certificate loaded",
+                12, Ui.MUTED);
+
+        LinearLayout caRow = Ui.row(ctx);
+        caRow.addView(Ui.subtleButton(ctx, "Import CA (.pem)", v ->
+                picker.openJsonFile(pem -> {
+                    int n = HttpUrlConnectionGateway.countPemCertificates(pem);
+                    if (n <= 0) {
+                        Toast.makeText(ctx, "No valid X.509 PEM certificate found", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    pendingCa[0] = pem;
+                    caStatus.setText(n + " custom CA certificate(s) loaded (tap OK to save)");
+                })), Ui.weight(ctx, 1, 0, 0, 4, 0));
+        caRow.addView(Ui.subtleButton(ctx, "Clear CA", v -> {
+            pendingCa[0] = "";
+            caStatus.setText("No custom CA certificate loaded");
+        }), Ui.weight(ctx, 1, 4, 0, 0, 0));
+
+        box.addView(proxyOn, Ui.fill());
+        box.addView(host, Ui.fillWithTop(ctx, 6));
+        box.addView(port, Ui.fillWithTop(ctx, 6));
+        box.addView(Ui.divider(ctx), Ui.fillWithTop(ctx, 10));
+        box.addView(insecureSsl, Ui.fillWithTop(ctx, 8));
+        box.addView(Ui.bold(ctx, "Custom CA (PEM)", 12, Ui.MUTED), Ui.fillWithTop(ctx, 8));
+        box.addView(caStatus, Ui.fillWithTop(ctx, 4));
+        box.addView(caRow, Ui.fillWithTop(ctx, 6));
+
+        Dialogs.custom(ctx, "Proxy & SSL settings", box, () -> {
+            cfg.proxyEnabled = proxyOn.isChecked();
+            cfg.proxyHost = host.getText().toString().trim();
+            try {
+                cfg.proxyPort = Integer.parseInt(port.getText().toString().trim());
+            } catch (NumberFormatException e) {
+                cfg.proxyPort = 8080;
+            }
+            cfg.allowInsecureSsl = insecureSsl.isChecked();
+            cfg.customCaPem = pendingCa[0];
+            app.networkSettings.save(cfg);
+            updateNetworkBtnLabel();
+            Toast.makeText(ctx, "Network settings saved", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void manageCookies() {

@@ -233,6 +233,29 @@ public final class HttpGatewayTest {
                     Collections.emptyList(), null, null, 5000, true), cancel);
             ok(cancelled.isError() && cancelled.error.toLowerCase().contains("cancel"), "cancel aborts request");
 
+            // HTTP proxy routing sends absolute URI through configured proxy
+            HttpServer proxyServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            int proxyPort = proxyServer.getAddress().getPort();
+            proxyServer.createContext("/", ex -> {
+                send(ex, 200, "text/plain", ("PROXIED:" + ex.getRequestURI()).getBytes(StandardCharsets.UTF_8));
+            });
+            proxyServer.start();
+            try {
+                com.icl.droidpostman.domain.model.NetworkConfig cfg =
+                        new com.icl.droidpostman.domain.model.NetworkConfig();
+                cfg.proxyEnabled = true;
+                cfg.proxyHost = "127.0.0.1";
+                cfg.proxyPort = proxyPort;
+                HttpUrlConnectionGateway proxyGw = new HttpUrlConnectionGateway(files, new InMemoryCookieJar(), () -> cfg);
+                ApiResponse proxied = proxyGw.execute(new PreparedRequest("GET", "http://proxy-target.invalid/hello",
+                        Collections.emptyList(), null, null, 5000, false));
+                eq(proxied.code, 200, "proxy status");
+                ok(proxied.body.startsWith("PROXIED:") && proxied.body.contains("proxy-target.invalid/hello"),
+                        "request routed through HTTP proxy");
+            } finally {
+                proxyServer.stop(0);
+            }
+
             // Timeout produces clean error response
             ApiResponse slowRes = gw.execute(new PreparedRequest("GET", base + "/slow",
                     Collections.emptyList(), null, null, 1000, true));

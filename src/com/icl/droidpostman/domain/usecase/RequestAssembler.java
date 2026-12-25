@@ -69,17 +69,19 @@ public final class RequestAssembler {
 
     /** Query, form, JSON and variable names whose values count as secrets when exporting. */
     private static final String SECRET_FIELDS =
-            "password|passwd|secret|client_secret|token|access_token|refresh_token|api_key|apikey|api-key";
+            "password|passwd|pwd|passcode|otp|pin|secret|client[_-]?secret|token|access[_-]?token"
+            + "|refresh[_-]?token|id[_-]?token|auth[_-]?token|api[_-]?key|x[_-]?api[_-]?key|x[_-]?auth[_-]?token";
 
     public static boolean isSensitiveFieldName(String name) {
         return name != null && name.trim().toLowerCase(Locale.US).matches(SECRET_FIELDS);
     }
 
-    /** Blanks secret values inside a JSON body or a URL query string. */
+    /** Blanks secret values (strings and JSON numbers) inside a JSON body or a URL query string. */
     public static String maskSecrets(String text) {
         if (text == null) return null;
         return text
                 .replaceAll("(?i)(\"(?:" + SECRET_FIELDS + ")\"\\s*:\\s*\")(?:[^\"\\\\]++|\\\\.)*+(\")", "$1$2")
+                .replaceAll("(?i)(\"(?:" + SECRET_FIELDS + ")\"\\s*:\\s*)-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b", "$1null")
                 .replaceAll("(?i)((?:^|[?&])(?:" + SECRET_FIELDS + ")=)[^&#\\s]*", "$1");
     }
 

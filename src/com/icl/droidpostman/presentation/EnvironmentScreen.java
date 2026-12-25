@@ -3,6 +3,7 @@ package com.icl.droidpostman.presentation;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -11,6 +12,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.icl.droidpostman.di.AppContainer;
 import com.icl.droidpostman.domain.model.Environment;
+import com.icl.droidpostman.domain.usecase.PassphraseCrypto;
 import com.icl.droidpostman.presentation.ui.Dialogs;
 import com.icl.droidpostman.presentation.ui.KeyValueEditor;
 import com.icl.droidpostman.presentation.ui.Ui;
@@ -147,6 +149,21 @@ final class EnvironmentScreen implements Screen {
     }
 
     private void doImport(String text) {
+        if (PassphraseCrypto.isEncrypted(text)) {
+            promptPassphrase("Decrypt environment", "Enter passphrase", pass -> {
+                try {
+                    String plain = PassphraseCrypto.decrypt(text, pass);
+                    importDecoded(plain);
+                } catch (IOException e) {
+                    Toast.makeText(ctx, e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+            return;
+        }
+        importDecoded(text);
+    }
+
+    private void importDecoded(String text) {
         try {
             Environment env = app.envCodec.decode(text);
             app.environments.save(env);
@@ -159,20 +176,54 @@ final class EnvironmentScreen implements Screen {
         }
     }
 
+    private void promptPassphrase(String title, String hint, Dialogs.OnText onOk) {
+        EditText input = Ui.input(ctx, hint);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout box = Ui.column(ctx);
+        Ui.pad(box, 16);
+        box.addView(input, Ui.fill());
+        Dialogs.custom(ctx, title, box, () -> {
+            String pass = input.getText().toString();
+            if (pass.isEmpty()) {
+                Toast.makeText(ctx, "Passphrase required", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            onOk.accept(pass);
+        });
+    }
+
     private void exportMenu(Environment env) {
         Dialogs.choices(ctx, "Export \"" + env.name + "\"",
                 new String[]{
                         "Save JSON (exclude secrets)",
                         "Save JSON (include secrets)",
+                        "Save encrypted (passphrase)",
                         "Copy JSON (exclude secrets)",
-                        "Copy JSON (include secrets)"
+                        "Copy JSON (include secrets)",
+                        "Copy encrypted (passphrase)"
                 }, which -> {
-                    boolean includeSecrets = which == 1 || which == 3;
+                    String safeName = env.name.replaceAll("[^a-zA-Z0-9._-]+", "_");
+                    if (which == 2 || which == 5) {
+                        promptPassphrase("Encrypt environment", "Passphrase (min 4 chars recommended)", pass -> {
+                            try {
+                                String encrypted = PassphraseCrypto.encrypt(app.envCodec.encode(env, true), pass);
+                                if (which == 2) {
+                                    picker.saveFile(safeName + ".dpenc.txt", encrypted, "text/plain");
+                                } else {
+                                    ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                                    cm.setPrimaryClip(ClipData.newPlainText(env.name, encrypted));
+                                    Toast.makeText(ctx, "Encrypted environment copied", Toast.LENGTH_SHORT).show();
+                                }
+                            } catch (IOException e) {
+                                Toast.makeText(ctx, "Encrypt failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                        });
+                        return;
+                    }
+                    boolean includeSecrets = which == 1 || which == 4;
                     String json = app.envCodec.encode(env, includeSecrets);
                     if (which < 2) {
-                        String filename = env.name.replaceAll("[^a-zA-Z0-9._-]+", "_")
-                                + ".postman_environment.json";
-                        picker.saveFile(filename, json, "application/json");
+                        picker.saveFile(safeName + ".postman_environment.json", json, "application/json");
                     } else {
                         ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                         cm.setPrimaryClip(ClipData.newPlainText(env.name, json));

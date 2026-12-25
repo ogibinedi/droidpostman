@@ -2,24 +2,26 @@ package com.icl.droidpostman.data;
 
 import com.icl.droidpostman.domain.gateway.CookieJar;
 import java.net.URI;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 
-/** Thread-safe in-memory CookieJar supporting domain, path, Secure, and Max-Age=0 deletion. */
+/** Thread-safe in-memory CookieJar supporting domain, path, Secure, Max-Age, and Expires. */
 public final class InMemoryCookieJar implements CookieJar {
-    private static final class Entry {
-        final String name;
-        final String value;
-        final String domain;
-        final boolean hostOnly;
-        final String path;
-        final boolean secure;
-        final long expiresAtMs; // 0 = session
+    public static final class Entry {
+        public final String name;
+        public final String value;
+        public final String domain;
+        public final boolean hostOnly;
+        public final String path;
+        public final boolean secure;
+        public final long expiresAtMs; // 0 = session
 
-        Entry(String name, String value, String domain, boolean hostOnly,
-              String path, boolean secure, long expiresAtMs) {
+        public Entry(String name, String value, String domain, boolean hostOnly,
+                     String path, boolean secure, long expiresAtMs) {
             this.name = name;
             this.value = value;
             this.domain = domain;
@@ -97,6 +99,22 @@ public final class InMemoryCookieJar implements CookieJar {
         cookies.clear();
     }
 
+    public synchronized List<Entry> snapshot() {
+        prune();
+        return new ArrayList<>(cookies);
+    }
+
+    public synchronized void restore(List<Entry> entries) {
+        cookies.clear();
+        if (entries == null) return;
+        long now = System.currentTimeMillis();
+        for (Entry e : entries) {
+            if (e != null && e.name != null && !e.name.isEmpty() && !e.isExpired(now)) {
+                cookies.add(e);
+            }
+        }
+    }
+
     private void removeMatching(String name, String domain, String path) {
         for (Iterator<Entry> it = cookies.iterator(); it.hasNext(); ) {
             Entry e = it.next();
@@ -125,6 +143,7 @@ public final class InMemoryCookieJar implements CookieJar {
         boolean secure = false;
         long expiresAt = 0;
 
+        boolean hasMaxAge = false;
         for (int i = 1; i < parts.length; i++) {
             String attr = parts[i].trim();
             int aEq = attr.indexOf('=');
@@ -151,8 +170,20 @@ public final class InMemoryCookieJar implements CookieJar {
                     try {
                         long sec = Long.parseLong(v);
                         expiresAt = sec <= 0 ? 1 : now + (sec * 1000L);
+                        hasMaxAge = true;
                     } catch (NumberFormatException ignored) {
                         // ignore invalid max-age
+                    }
+                    break;
+                case "expires":
+                    if (!hasMaxAge) {
+                        try {
+                            long ms = ZonedDateTime.parse(v, DateTimeFormatter.RFC_1123_DATE_TIME)
+                                    .toInstant().toEpochMilli();
+                            expiresAt = ms <= now ? 1 : ms;
+                        } catch (Exception ignored) {
+                            // ignore unparseable expires date
+                        }
                     }
                     break;
                 default:
