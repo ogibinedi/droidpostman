@@ -27,4 +27,8 @@ export class TaskService {
   remove(id: number): void {
     if (!this.repo.remove(id)) throw notFound('Task');
   }
+
+  removeMany(ids: number[]): number {
+    return this.repo.removeMany(ids);
+  }
 }

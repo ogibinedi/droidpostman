@@ -51,14 +51,15 @@ Data contoh (5 task) dibuat otomatis saat database masih kosong.
 | Method | Path | Keterangan | Sukses |
 | --- | --- | --- | --- |
 | GET | `/api/health` | Cek server | 200 |
-| GET | `/api/tasks?q=&status=&limit=&offset=` | Daftar, cari, filter, paging (limit 1–100) | 200 |
+| GET | `/api/tasks?q=&status=&dir=&limit=&offset=` | Daftar, cari, filter, urut (`asc`/`desc` by `sortOrder`), paging (limit 1–100) | 200 |
 | GET | `/api/tasks/:id` | Detail | 200 |
-| POST | `/api/tasks` | Buat (`title` wajib) | 201 + `Location` |
+| POST | `/api/tasks` | Buat (`title` wajib; `sortOrder` opsional, auto-append) | 201 + `Location` |
 | PUT | `/api/tasks/:id` | Ganti penuh (`title` wajib) | 200 |
-| PATCH | `/api/tasks/:id` | Ubah sebagian | 200 |
-| DELETE | `/api/tasks/:id` | Hapus | 204 |
+| PATCH | `/api/tasks/:id` | Ubah sebagian (termasuk `sortOrder`) | 200 |
+| DELETE | `/api/tasks/:id` | Hapus satu task | 204 |
+| POST | `/api/tasks/bulk-delete` | Hapus banyak task (`{ "ids": [1, 2] }`) | 200 |
 
-Body task: `title` (maks. 120), `description` (maks. 2000), `status` (`todo`, `doing`, `done`), `priority` (1–3).
+Body task: `title` (maks. 120), `description` (maks. 2000), `status` (`todo`, `doing`, `done`), `priority` (1–3), `sortOrder` (integer ≥ 0).
 
 Bentuk respons: `{ "data": ..., "meta": { total, limit, offset } }`. Error: `{ "error": { "code", "message", "details" } }` dengan status 400, 401, 404, atau 500.
 

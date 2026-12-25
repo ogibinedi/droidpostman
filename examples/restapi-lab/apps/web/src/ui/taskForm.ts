@@ -19,11 +19,12 @@ export class TaskForm {
 
   open(task?: Task): void {
     this.editingId = task?.id ?? null;
-    $('#task-modal-title').textContent = task ? `Edit task #${task.id}` : 'New task';
+    $('#task-modal-title').textContent = task ? 'Edit task' : 'New task';
     this.field('title').value = task?.title ?? '';
     this.field('description').value = task?.description ?? '';
     this.field('status').value = task?.status ?? 'todo';
     this.field('priority').value = String(task?.priority ?? 2);
+    this.field('sortOrder').value = task ? String(task.sortOrder) : '';
     this.showErrors({});
     this.modal.show();
   }
@@ -33,7 +34,7 @@ export class TaskForm {
   }
 
   private showErrors(details: Record<string, string>): void {
-    for (const name of ['title', 'description', 'status', 'priority']) {
+    for (const name of ['title', 'description', 'status', 'priority', 'sortOrder']) {
       const input = this.field(name);
       const msg = details[name];
       input.classList.toggle('is-invalid', Boolean(msg));
@@ -43,11 +44,13 @@ export class TaskForm {
   }
 
   private async submit(): Promise<void> {
+    const rawOrder = this.field('sortOrder').value.trim();
     const input: TaskInput = {
       title: this.field('title').value,
       description: this.field('description').value,
       status: this.field('status').value as TaskStatus,
       priority: Number(this.field('priority').value),
+      ...(rawOrder !== '' ? { sortOrder: Number(rawOrder) } : {}),
     };
     try {
       await this.onSubmit(this.editingId, input);

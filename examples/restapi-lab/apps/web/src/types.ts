@@ -1,4 +1,5 @@
 export type TaskStatus = 'todo' | 'doing' | 'done';
+export type SortDir = 'asc' | 'desc';
 
 export interface Task {
   id: number;
@@ -6,6 +7,7 @@ export interface Task {
   description: string;
   status: TaskStatus;
   priority: number;
+  sortOrder: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -15,11 +17,13 @@ export interface TaskInput {
   description: string;
   status: TaskStatus;
   priority: number;
+  sortOrder?: number;
 }
 
 export interface ListQuery {
   q: string;
   status: string;
+  dir: SortDir;
   limit: number;
   offset: number;
 }

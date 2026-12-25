@@ -51,3 +51,25 @@ test('writes need the bearer token when API_TOKEN is set', async () => {
   });
   assert.equal(ok.status, 201);
 });
+
+test('sortOrder ordering and bulk delete', async () => {
+  const app = make();
+  const a = ((await (await app.request('/api/tasks', json({ title: 'First', sortOrder: 10 }))).json()) as { data: { id: number } }).data;
+  const b = ((await (await app.request('/api/tasks', json({ title: 'Second', sortOrder: 2 }))).json()) as { data: { id: number } }).data;
+  const c = ((await (await app.request('/api/tasks', json({ title: 'Third', sortOrder: 20 }))).json()) as { data: { id: number } }).data;
+
+  const asc = ((await (await app.request('/api/tasks?dir=asc')).json()) as { data: Array<{ title: string }> }).data;
+  assert.deepEqual(asc.map((t) => t.title), ['Second', 'First', 'Third']);
+
+  const desc = ((await (await app.request('/api/tasks?dir=desc')).json()) as { data: Array<{ title: string }> }).data;
+  assert.deepEqual(desc.map((t) => t.title), ['Third', 'First', 'Second']);
+
+  const del = await app.request('/api/tasks/bulk-delete', json({ ids: [a.id, b.id, 99999] }));
+  assert.equal(del.status, 200);
+  assert.equal(((await del.json()) as { data: { deleted: number } }).data.deleted, 2);
+
+  const left = ((await (await app.request('/api/tasks')).json()) as { data: Array<{ id: number }> }).data;
+  assert.deepEqual(left.map((t) => t.id), [c.id]);
+
+  assert.equal((await app.request('/api/tasks/bulk-delete', json({ ids: [] }))).status, 400);
+});

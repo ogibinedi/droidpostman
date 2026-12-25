@@ -37,7 +37,11 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 
 export const api = {
   list(q: ListQuery): Promise<ListResult> {
-    const params = new URLSearchParams({ limit: String(q.limit), offset: String(q.offset) });
+    const params = new URLSearchParams({
+      limit: String(q.limit),
+      offset: String(q.offset),
+      dir: q.dir,
+    });
     if (q.q) params.set('q', q.q);
     if (q.status) params.set('status', q.status);
     return request(`/api/tasks?${params}`);
@@ -46,4 +50,5 @@ export const api = {
   replace: (id: number, input: TaskInput) => request<{ data: Task }>(`/api/tasks/${id}`, json('PUT', input)),
   patch: (id: number, patch: Partial<TaskInput>) => request<{ data: Task }>(`/api/tasks/${id}`, json('PATCH', patch)),
   remove: (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
+  removeMany: (ids: number[]) => request<{ data: { deleted: number } }>('/api/tasks/bulk-delete', json('POST', { ids })),
 };

@@ -4,7 +4,7 @@ import { logger } from 'hono/logger';
 import { bearerAuth } from 'hono/bearer-auth';
 import { HTTPException } from 'hono/http-exception';
 import type { TaskService } from '../application/taskService.js';
-import { parseId, parseQuery, parseTaskInput, parseTaskPatch } from '../application/validation.js';
+import { parseId, parseIds, parseQuery, parseTaskInput, parseTaskPatch } from '../application/validation.js';
 import { AppError, validation } from '../domain/errors.js';
 
 export interface AppOptions {
@@ -67,6 +67,11 @@ export function createApp(service: TaskService, options: AppOptions = {}): Hono 
   app.delete('/api/tasks/:id', (c) => {
     service.remove(parseId(c.req.param('id')));
     return c.body(null, 204);
+  });
+
+  app.post('/api/tasks/bulk-delete', async (c) => {
+    const deleted = service.removeMany(parseIds(await readJson(c.req.raw)));
+    return c.json({ data: { deleted } });
   });
 
   app.notFound((c) => c.json({ error: { code: 'not_found', message: `Route ${c.req.method} ${c.req.path} not found` } }, 404));

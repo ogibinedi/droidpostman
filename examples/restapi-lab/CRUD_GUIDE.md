@@ -42,6 +42,7 @@ Setelah aktif, kamu bisa memakai `{{base_url}}/api/tasks` di tab **Request**.
 | `description` | string | tidak | Default `""`, maks. 2000 karakter |
 | `status` | string | tidak | `todo` (default), `doing`, atau `done` |
 | `priority` | integer | tidak | `1` (Low), `2` (Normal, default), `3` (High) |
+| `sortOrder` | integer | tidak | Urutan list (≥ 0). Jika kosong saat POST, otomatis `MAX + 1` |
 | `createdAt` | string | otomatis | ISO timestamp UTC |
 | `updatedAt` | string | otomatis | ISO timestamp UTC |
 
@@ -98,6 +99,7 @@ Mengambil daftar task (diurutkan dari ID terbaru).
 - **Query Params (opsional, tab `Params`):**
   - `q` — cari kata kunci di `title` atau `description`
   - `status` — filter `todo`, `doing`, atau `done`
+  - `dir` — arah urutan `sortOrder`: `asc` (atas → bawah, default) atau `desc` (bawah → atas)
   - `limit` — jumlah item per halaman (`1`–`100`, default `20`)
   - `offset` — mulai dari index ke-N (default `0`)
 - **Expected:** `200 OK`
@@ -227,6 +229,17 @@ curl -X DELETE 'http://localhost:3000/api/tasks/1'
 ```
 
 Setelah dihapus, `GET /api/tasks/1` akan mengembalikan `404 Not Found`.
+
+### 4.9 Hapus Banyak Task (`POST /api/tasks/bulk-delete`)
+Menghapus beberapa task sekaligus dalam satu transaksi SQLite (1–100 ID unik).
+
+```bash
+curl -X POST 'http://localhost:3000/api/tasks/bulk-delete' \
+  -H 'Content-Type: application/json' \
+  -d '{"ids":[1,2]}'
+```
+
+- **Expected:** `200 OK` dengan `{ "data": { "deleted": 2 } }`.
 
 ---
 

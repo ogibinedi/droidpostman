@@ -13,36 +13,71 @@ export interface RowActions {
   edit(task: Task): void;
   complete(task: Task): void;
   remove(task: Task): void;
+  move(index: number, delta: -1 | 1): void;
+  toggleSelect(id: number, checked: boolean): void;
+  toggleSelectAll(checked: boolean): void;
 }
 
-export function renderTaskList(tasks: Task[], actions: RowActions): void {
+export function renderTaskList(
+  tasks: Task[],
+  offset: number,
+  selected: Set<number>,
+  actions: RowActions,
+): void {
   const host = $('#list');
   if (tasks.length === 0) {
     host.innerHTML = `<div class="text-center text-body-secondary py-5"><i class="fa-regular fa-folder-open fa-2x mb-2"></i><div>No tasks found</div></div>`;
     return;
   }
+  const allSelected = tasks.every((t) => selected.has(t.id));
   host.innerHTML = `<table class="table table-hover align-middle mb-0">
     <thead class="table-light"><tr>
-      <th>#</th><th>Task</th><th>Status</th><th class="d-none d-sm-table-cell">Priority</th><th class="text-end">Actions</th>
+      <th style="width:2.5rem"><input class="form-check-input" type="checkbox" id="chk-all" aria-label="Select all" ${allSelected ? 'checked' : ''} /></th>
+      <th style="width:3rem">No</th>
+      <th>Task</th>
+      <th>Order</th>
+      <th>Status</th>
+      <th class="d-none d-sm-table-cell">Priority</th>
+      <th class="text-end">Actions</th>
     </tr></thead>
-    <tbody>${tasks.map(row).join('')}</tbody></table>`;
+    <tbody>${tasks.map((t, i) => row(t, offset + i + 1, i, tasks.length, selected.has(t.id))).join('')}</tbody></table>`;
+
+  const chkAll = host.querySelector<HTMLInputElement>('#chk-all');
+  chkAll?.addEventListener('change', () => actions.toggleSelectAll(chkAll.checked));
+
+  host.querySelectorAll<HTMLInputElement>('input[data-sel]').forEach((chk) => {
+    chk.addEventListener('change', () => actions.toggleSelect(Number(chk.dataset.sel), chk.checked));
+  });
 
   const byId = new Map(tasks.map((t) => [String(t.id), t]));
   host.querySelectorAll<HTMLButtonElement>('button[data-act]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const act = btn.dataset.act;
+      if (act === 'up' || act === 'down') {
+        actions.move(Number(btn.dataset.idx), act === 'up' ? -1 : 1);
+        return;
+      }
       const task = byId.get(btn.dataset.id ?? '');
-      if (task) actions[btn.dataset.act as keyof RowActions](task);
+      if (task) actions[act as 'edit' | 'complete' | 'remove'](task);
     });
   });
 }
 
-function row(t: Task): string {
+function row(t: Task, num: number, idx: number, totalRows: number, isChecked: boolean): string {
   const s = STATUS[t.status];
   const done = t.status === 'done';
-  return `<tr>
-    <td class="text-body-secondary">${t.id}</td>
+  return `<tr class="${isChecked ? 'table-primary' : ''}">
+    <td><input class="form-check-input" type="checkbox" data-sel="${t.id}" aria-label="Select task" ${isChecked ? 'checked' : ''} /></td>
+    <td class="text-body-secondary fw-semibold">${num}</td>
     <td><div class="fw-semibold${done ? ' text-decoration-line-through text-body-secondary' : ''}">${esc(t.title)}</div>
       ${t.description ? `<small class="text-body-secondary">${esc(t.description)}</small>` : ''}</td>
+    <td class="text-nowrap">
+      <div class="btn-group btn-group-sm" role="group" aria-label="Reorder">
+        <button class="btn btn-outline-secondary" data-act="up" data-idx="${idx}" title="Move up" ${idx === 0 ? 'disabled' : ''}><i class="fa-solid fa-arrow-up"></i></button>
+        <span class="btn btn-light disabled text-body fw-semibold px-2">${t.sortOrder}</span>
+        <button class="btn btn-outline-secondary" data-act="down" data-idx="${idx}" title="Move down" ${idx === totalRows - 1 ? 'disabled' : ''}><i class="fa-solid fa-arrow-down"></i></button>
+      </div>
+    </td>
     <td><span class="badge ${s.cls}">${s.label}</span></td>
     <td class="d-none d-sm-table-cell ${PRIORITY_CLS[t.priority] ?? ''}"><i class="fa-solid fa-flag me-1"></i>${PRIORITY[t.priority] ?? t.priority}</td>
     <td class="text-end text-nowrap">

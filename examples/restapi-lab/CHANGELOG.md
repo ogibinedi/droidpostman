@@ -4,6 +4,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+### Added
+- Kolom `sort_order` / `sortOrder` di SQLite & API (termasuk migrasi otomatis untuk `data.db` lama), query param `dir=asc|desc`, dan endpoint `POST /api/tasks/bulk-delete`.
+- Web UI: kolom nomor urut **`No`** (menggantikan tampilan ID database agar tetap rapi saat ada item dihapus), kolom **`Order`** dengan tombol naik/turun (`↑`/`↓`), dropdown arah urutan (**Top → Bottom** / **Bottom → Top**), input **`Order`** di form modal, checkbox **multiple delete** dengan bulk action bar, dan **custom modal konfirmasi Bootstrap 5** (menggantikan `window.confirm` bawaan browser).
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

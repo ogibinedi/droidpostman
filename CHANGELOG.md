@@ -4,6 +4,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+### Changed
+- Memperbarui `examples/restapi-lab`: nomor urut tabel `No` (tanpa menampilkan ID database), kolom `sortOrder` dengan tombol naik/turun dan arah urut `asc`/`desc`, fitur multiple delete (`POST /api/tasks/bulk-delete`), serta custom popup konfirmasi Bootstrap 5.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
