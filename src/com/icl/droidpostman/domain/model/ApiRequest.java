@@ -50,7 +50,7 @@ public final class ApiRequest {
 
     public static List<KeyValue> copyList(List<KeyValue> src) {
         List<KeyValue> out = new ArrayList<>();
-        for (KeyValue kv : src) out.add(new KeyValue(kv.key, kv.value, kv.enabled, kv.file));
+        for (KeyValue kv : src) out.add(new KeyValue(kv.key, kv.value, kv.enabled, kv.file, kv.secret));
         return out;
     }
 }

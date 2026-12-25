@@ -38,6 +38,10 @@ Developer backend dan mobile yang ingin memverifikasi API di perangkat.
 | F15 | Import/Export Postman Collection v2.1 (file JSON atau teks) | P1 | v0.1.0 |
 | F16 | Opsi request: timeout kustom & toggle follow redirects | P1 | v0.1.0 |
 | F17 | Dialog About (versi, build number, package, author, lisensi MIT) | P1 | v0.1.0 |
+| F18 | Masking secret (Auth & Environment) dan peringatan HTTP non-lokal | P0 | v0.2.0 |
+| F19 | Import/Export Environment JSON (opsi exclude secrets) | P1 | v0.2.0 |
+| F20 | Search/filter di Collections & History, duplicate request di Collections | P1 | v0.2.0 |
+| F21 | Test suite JVM permanen (`test/`, `scripts/test.sh`) & GitHub Actions CI | P1 | v0.2.0 |
 
 ## 6. Kebutuhan non-fungsional
 - Ukuran APK di bawah 200 KB (v0.1.0: 61 KB).

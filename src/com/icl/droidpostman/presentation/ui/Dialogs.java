@@ -72,6 +72,18 @@ public final class Dialogs {
                 .show();
     }
 
+    public interface OnPick {
+        void onPick(int index);
+    }
+
+    public static void choices(Context c, String title, String[] items, OnPick onPick) {
+        new AlertDialog.Builder(c)
+                .setTitle(title)
+                .setItems(items, (d, which) -> onPick.onPick(which))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     public static void confirm(Context c, String message, Runnable onYes) {
         new AlertDialog.Builder(c)
                 .setMessage(message)

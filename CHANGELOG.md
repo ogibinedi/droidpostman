@@ -4,9 +4,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Added
+- **Keamanan:** masking nilai secret di panel Auth (toggle `Show secret value`), flag `secret` pada variabel Environment (`Key`/`Txt` toggle di `KeyValueEditor`, disimpan di `environments.json`), dan dialog peringatan konfirmasi sebelum mengirim auth credentials lewat `http://` non-lokal (`RequestAssembler.isInsecureAuth`).
+- **Import/Export Environment:** `EnvironmentCodec` / `JsonEnvironmentCodec` mendukung format Postman Environment JSON & DroidPostman JSON lewat file (SAF) atau clipboard, dengan opsi **exclude secrets** (direkomendasikan) atau include secrets.
+- **Alur kerja:** kotak pencarian/filter live di `CollectionsScreen` dan `HistoryScreen`, serta tombol **Dup** untuk menduplikasi request di dalam collection.
+- **Test & CI:** test suite JVM permanen di `test/com/icl/droidpostman/domain/usecase/DomainTest.java`, skrip `scripts/test.sh` (33 assertion), dan workflow GitHub Actions `.github/workflows/ci.yml` (domain tests + `examples/restapi-lab` typecheck/test/build).
 - Menambahkan contoh proyek API CRUD + Web UI di `examples/restapi-lab/` (Hono + SQLite `node:sqlite` + Vite + Bootstrap 5 + Font Awesome CDN) untuk pengujian langsung dengan DroidPostman.
 - Menambahkan aturan `.gitignore` untuk `node_modules/`, `dist/`, `*.db*`, dan `.env`.
+
+### Changed
+- Versi dinaikkan ke `0.2.0` (`versionCode=2`) di `version.properties` dan `AndroidManifest.xml`.
+- Merapikan dialog pilihan import/export ke helper bersama `Dialogs.choices(...)` (DRY).
 
 ## [0.1.0] - 2026-12-25
 

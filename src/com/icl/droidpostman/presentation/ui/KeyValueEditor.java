@@ -1,7 +1,8 @@
 package com.icl.droidpostman.presentation.ui;
 
 import android.content.Context;
-import android.view.View;
+import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -24,12 +25,14 @@ public final class KeyValueEditor extends LinearLayout {
     private static final class Holder {
         CheckBox on;
         EditText key, value;
-        Button fileBtn;
+        Button fileBtn, secretBtn;
         String fileUri;
+        boolean secret;
     }
 
     private final LinearLayout rows;
     private FileChooser fileChooser;
+    private boolean secretsEnabled;
 
     public KeyValueEditor(Context c) {
         super(c);
@@ -45,6 +48,10 @@ public final class KeyValueEditor extends LinearLayout {
         this.fileChooser = chooser;
     }
 
+    public void setSecretsEnabled(boolean enabled) {
+        this.secretsEnabled = enabled;
+    }
+
     public void setItems(List<KeyValue> items) {
         rows.removeAllViews();
         for (KeyValue kv : items) addRow(kv);
@@ -58,7 +65,7 @@ public final class KeyValueEditor extends LinearLayout {
             String k = h.key.getText().toString();
             String v = h.value.getText().toString();
             if (k.isEmpty() && v.isEmpty() && h.fileUri == null) continue;
-            out.add(new KeyValue(k, v, h.on.isChecked(), h.fileUri));
+            out.add(new KeyValue(k, v, h.on.isChecked(), h.fileUri, h.secret));
         }
         return out;
     }
@@ -70,6 +77,7 @@ public final class KeyValueEditor extends LinearLayout {
         rlp.bottomMargin = Ui.dp(c, 6);
         Holder h = new Holder();
         h.fileUri = kv.file;
+        h.secret = kv.secret;
         h.on = new CheckBox(c);
         h.on.setChecked(kv.enabled);
         h.key = Ui.input(c, "Key");
@@ -79,6 +87,18 @@ public final class KeyValueEditor extends LinearLayout {
         row.addView(h.on, Ui.wrap());
         row.addView(h.key, Ui.weight(c, 1, 0, 0, 4, 0));
         row.addView(h.value, Ui.weight(c, 1, 0, 0, 4, 0));
+
+        if (secretsEnabled) {
+            applyMask(h);
+            h.secretBtn = Ui.subtleButton(c, h.secret ? "Key" : "Txt", v -> {
+                h.secret = !h.secret;
+                applyMask(h);
+                h.secretBtn.setText(h.secret ? "Key" : "Txt");
+            });
+            LinearLayout.LayoutParams slp = Ui.wrap();
+            slp.rightMargin = Ui.dp(c, 2);
+            row.addView(h.secretBtn, slp);
+        }
 
         if (fileChooser != null) {
             h.fileBtn = Ui.subtleButton(c, kv.isFile() ? "× File" : "File", v -> {
@@ -108,5 +128,17 @@ public final class KeyValueEditor extends LinearLayout {
         row.addView(x);
         row.setTag(h);
         rows.addView(row, rlp);
+    }
+
+    private static void applyMask(Holder h) {
+        int pos = h.value.getSelectionEnd();
+        if (h.secret) {
+            h.value.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            h.value.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        } else {
+            h.value.setInputType(InputType.TYPE_CLASS_TEXT);
+            h.value.setTransformationMethod(null);
+        }
+        if (pos >= 0 && pos <= h.value.getText().length()) h.value.setSelection(pos);
     }
 }

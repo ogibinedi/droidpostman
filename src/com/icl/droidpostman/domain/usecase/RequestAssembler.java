@@ -51,6 +51,26 @@ public final class RequestAssembler {
         return new PreparedRequest(r.method, buildUrl(r), headers, body, multipart, timeoutMs, r.followRedirects);
     }
 
+    /** True when auth credentials would be sent over unencrypted HTTP to a non-local host. */
+    public static boolean isInsecureAuth(ApiRequest r) {
+        if (r.authType == com.icl.droidpostman.domain.model.AuthType.NONE) return false;
+        String url = r.url == null ? "" : r.url.trim();
+        if (url.isEmpty()) return false;
+        String built = buildUrl(r);
+        if (!built.regionMatches(true, 0, "http://", 0, 7)) return false;
+        String rest = built.substring(7);
+        int end = rest.length();
+        for (int i = 0; i < rest.length(); i++) {
+            char c = rest.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                end = i;
+                break;
+            }
+        }
+        String hostPort = rest.substring(0, end).toLowerCase();
+        return !LOCAL.matcher(hostPort).matches();
+    }
+
     private static String encodeForm(List<KeyValue> fields) {
         StringBuilder sb = new StringBuilder();
         for (KeyValue kv : fields) {

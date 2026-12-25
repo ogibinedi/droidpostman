@@ -6,8 +6,10 @@ import com.icl.droidpostman.data.FileCollectionRepository;
 import com.icl.droidpostman.data.FileEnvironmentRepository;
 import com.icl.droidpostman.data.FileHistoryRepository;
 import com.icl.droidpostman.data.HttpUrlConnectionGateway;
+import com.icl.droidpostman.data.JsonEnvironmentCodec;
 import com.icl.droidpostman.data.PostmanCollectionCodec;
 import com.icl.droidpostman.domain.gateway.CollectionCodec;
+import com.icl.droidpostman.domain.gateway.EnvironmentCodec;
 import com.icl.droidpostman.domain.repository.CollectionRepository;
 import com.icl.droidpostman.domain.repository.EnvironmentRepository;
 import com.icl.droidpostman.domain.repository.HistoryRepository;
@@ -25,6 +27,7 @@ public final class AppContainer {
     public final HistoryRepository history;
     public final EnvironmentRepository environments;
     public final CollectionCodec codec;
+    public final EnvironmentCodec envCodec;
     public final SendRequestUseCase sendRequest;
     public final ExportCurlUseCase exportCurl;
     public final ImportCollectionUseCase importCollection;
@@ -37,6 +40,7 @@ public final class AppContainer {
         history = new FileHistoryRepository(dir);
         environments = new FileEnvironmentRepository(context, dir);
         codec = new PostmanCollectionCodec();
+        envCodec = new JsonEnvironmentCodec();
         sendRequest = new SendRequestUseCase(
                 new HttpUrlConnectionGateway(new AndroidFileSource(context)), history, environments);
         exportCurl = new ExportCurlUseCase(environments);

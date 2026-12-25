@@ -28,6 +28,8 @@ import com.icl.droidpostman.domain.model.BodyType;
 import com.icl.droidpostman.domain.model.KeyValue;
 import com.icl.droidpostman.domain.model.RequestCollection;
 import com.icl.droidpostman.domain.usecase.JsonFormatter;
+import com.icl.droidpostman.domain.usecase.RequestAssembler;
+import com.icl.droidpostman.domain.usecase.VariableResolver;
 import com.icl.droidpostman.presentation.ui.Dialogs;
 import com.icl.droidpostman.presentation.ui.JsonHighlighter;
 import com.icl.droidpostman.presentation.ui.KeyValueEditor;
@@ -46,7 +48,7 @@ final class RequestScreen implements Screen {
 
     private final Spinner method, authType, bodyType;
     private final EditText url, authA, authB, body, timeoutInput;
-    private final CheckBox followRedirects;
+    private final CheckBox showAuthSecrets, followRedirects;
     private final KeyValueEditor params, headers, formEditor, multipartEditor;
     private final TextView bodyNoneHint;
     private final LinearLayout bodyTextBox;
@@ -115,6 +117,11 @@ final class RequestScreen implements Screen {
         authA = Ui.input(ctx, "");
         authB = Ui.input(ctx, "");
         authB.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        showAuthSecrets = new CheckBox(ctx);
+        showAuthSecrets.setText("Show secret value");
+        showAuthSecrets.setTextColor(Ui.MUTED);
+        showAuthSecrets.setTextSize(12);
+        showAuthSecrets.setOnCheckedChangeListener((btn, checked) -> updateAuthHints());
         bodyType = Ui.spinner(ctx, BodyType.labels());
         bodyNoneHint = Ui.text(ctx, "This request does not have a body.", 13, Ui.MUTED);
         body = Ui.input(ctx, "{\n  \"key\": \"value\"\n}");
@@ -267,6 +274,7 @@ final class RequestScreen implements Screen {
         l.addView(authType, Ui.fill());
         l.addView(authA, Ui.fillWithTop(ctx, 8));
         l.addView(authB, Ui.fillWithTop(ctx, 8));
+        l.addView(showAuthSecrets, Ui.fillWithTop(ctx, 6));
         authType.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { updateAuthHints(); }
             @Override public void onNothingSelected(AdapterView<?> p) {}
@@ -276,25 +284,38 @@ final class RequestScreen implements Screen {
 
     private void updateAuthHints() {
         AuthType t = AuthType.values()[authType.getSelectedItemPosition()];
+        boolean show = showAuthSecrets.isChecked();
         authA.setVisibility(t == AuthType.NONE ? View.GONE : View.VISIBLE);
         authB.setVisibility(t == AuthType.BASIC || t == AuthType.API_KEY ? View.VISIBLE : View.GONE);
+        showAuthSecrets.setVisibility(t == AuthType.NONE ? View.GONE : View.VISIBLE);
         switch (t) {
             case BEARER:
                 authA.setHint("Token");
+                setMasked(authA, !show);
                 break;
             case BASIC:
                 authA.setHint("Username");
                 authB.setHint("Password");
-                authB.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                setMasked(authA, false);
+                setMasked(authB, !show);
                 break;
             case API_KEY:
                 authA.setHint("Header name (e.g. X-API-Key)");
                 authB.setHint("Value");
-                authB.setInputType(InputType.TYPE_CLASS_TEXT);
+                setMasked(authA, false);
+                setMasked(authB, !show);
                 break;
             default:
                 break;
         }
+    }
+
+    private static void setMasked(EditText e, boolean mask) {
+        int pos = e.getSelectionEnd();
+        e.setTransformationMethod(mask
+                ? android.text.method.PasswordTransformationMethod.getInstance()
+                : null);
+        if (pos >= 0 && pos <= e.getText().length()) e.setSelection(pos);
     }
 
     private View bodyPanel() {
@@ -337,6 +358,17 @@ final class RequestScreen implements Screen {
     private void send() {
         final ApiRequest req = collect();
         current = req;
+        ApiRequest resolved = new VariableResolver().resolve(req, app.environments.active());
+        if (RequestAssembler.isInsecureAuth(resolved)) {
+            Dialogs.confirm(ctx,
+                    "This request sends auth credentials over plain HTTP (non-local). Continue?",
+                    () -> dispatchSend(req));
+            return;
+        }
+        dispatchSend(req);
+    }
+
+    private void dispatchSend(final ApiRequest req) {
         sendButton.setEnabled(false);
         statusBadge.setText("WAIT");
         statusBadge.setTextColor(Ui.INFO);

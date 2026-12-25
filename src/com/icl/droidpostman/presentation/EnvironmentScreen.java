@@ -1,37 +1,49 @@
 package com.icl.droidpostman.presentation;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import com.icl.droidpostman.di.AppContainer;
 import com.icl.droidpostman.domain.model.Environment;
 import com.icl.droidpostman.presentation.ui.Dialogs;
 import com.icl.droidpostman.presentation.ui.KeyValueEditor;
 import com.icl.droidpostman.presentation.ui.Ui;
+import java.io.IOException;
 import java.util.List;
 
 final class EnvironmentScreen implements Screen {
     private final Context ctx;
     private final AppContainer app;
+    private final FilePickerHost picker;
     private final Runnable onEnvChanged;
     private final ScrollView root;
     private final LinearLayout list;
 
-    EnvironmentScreen(Context ctx, AppContainer app, Runnable onEnvChanged) {
+    EnvironmentScreen(Context ctx, AppContainer app, FilePickerHost picker, Runnable onEnvChanged) {
         this.ctx = ctx;
         this.app = app;
+        this.picker = picker;
         this.onEnvChanged = onEnvChanged;
         root = new ScrollView(ctx);
         root.setBackgroundColor(Ui.BG);
         LinearLayout col = Ui.column(ctx);
         Ui.pad(col, 12);
 
-        col.addView(Ui.button(ctx, "+ New environment", true, v -> edit(new Environment(""))), Ui.fill());
+        LinearLayout bar = Ui.row(ctx);
+        bar.addView(Ui.button(ctx, "+ New environment", true, v -> edit(new Environment(""))),
+                Ui.weight(ctx, 1, 0, 0, 4, 0));
+        bar.addView(Ui.button(ctx, "Import JSON", false, v -> importMenu()),
+                Ui.weight(ctx, 1, 4, 0, 0, 0));
+        col.addView(bar, Ui.fill());
+
         TextView hint = Ui.text(ctx,
-                "Use {{variable}} in URL, params, headers, auth, or body. Tap an environment to activate it.",
+                "Use {{variable}} in URL, params, headers, auth, or body. Mark tokens as Key to mask them and strip them on export.",
                 12, Ui.MUTED);
         hint.setPadding(0, Ui.dp(ctx, 8), 0, 0);
         col.addView(hint);
@@ -82,7 +94,8 @@ final class EnvironmentScreen implements Screen {
             info.addView(Ui.bold(ctx, e.name, 14, Ui.TEXT));
             info.addView(Ui.text(ctx, e.vars.size() + " variable(s)", 11, Ui.MUTED));
             row.addView(info, Ui.weight(1));
-            row.addView(action("Edit", Ui.INFO, v -> edit(e)));
+            row.addView(action("Export", Ui.INFO, v -> exportMenu(e)));
+            row.addView(action("Edit", Ui.MUTED, v -> edit(e)));
             row.addView(action("Delete", Ui.ERR, v -> Dialogs.confirm(ctx, "Delete \"" + e.name + "\"?", () -> {
                 app.environments.delete(e.id);
                 onEnvChanged.run();
@@ -95,7 +108,7 @@ final class EnvironmentScreen implements Screen {
 
     private TextView action(String label, int color, View.OnClickListener l) {
         TextView t = Ui.bold(ctx, label, 12, color);
-        Ui.pad(t, 8, 4);
+        Ui.pad(t, 7, 4);
         t.setOnClickListener(l);
         return t;
     }
@@ -106,6 +119,7 @@ final class EnvironmentScreen implements Screen {
         EditText name = Ui.input(ctx, "Environment name (e.g. Local)");
         name.setText(env.name);
         KeyValueEditor vars = new KeyValueEditor(ctx);
+        vars.setSecretsEnabled(true);
         vars.setItems(env.vars);
         box.addView(name, Ui.fill());
         box.addView(vars, Ui.fillWithTop(ctx, 10));
@@ -118,5 +132,52 @@ final class EnvironmentScreen implements Screen {
             onEnvChanged.run();
             onShow();
         });
+    }
+
+    private void importMenu() {
+        Dialogs.choices(ctx, "Import environment JSON",
+                new String[]{"Pick JSON file", "Paste JSON text"}, which -> {
+                    if (which == 0) {
+                        picker.openJsonFile(this::doImport);
+                    } else {
+                        Dialogs.multiline(ctx, "Paste Environment JSON",
+                                "{\"name\":\"Local\",\"values\":[...]}", "Import", this::doImport);
+                    }
+                });
+    }
+
+    private void doImport(String text) {
+        try {
+            Environment env = app.envCodec.decode(text);
+            app.environments.save(env);
+            Toast.makeText(ctx, "Imported \"" + env.name + "\" (" + env.vars.size() + " vars)",
+                    Toast.LENGTH_SHORT).show();
+            onEnvChanged.run();
+            onShow();
+        } catch (IOException e) {
+            Toast.makeText(ctx, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void exportMenu(Environment env) {
+        Dialogs.choices(ctx, "Export \"" + env.name + "\"",
+                new String[]{
+                        "Save JSON (exclude secrets)",
+                        "Save JSON (include secrets)",
+                        "Copy JSON (exclude secrets)",
+                        "Copy JSON (include secrets)"
+                }, which -> {
+                    boolean includeSecrets = which == 1 || which == 3;
+                    String json = app.envCodec.encode(env, includeSecrets);
+                    if (which < 2) {
+                        String filename = env.name.replaceAll("[^a-zA-Z0-9._-]+", "_")
+                                + ".postman_environment.json";
+                        picker.saveJsonFile(filename, json);
+                    } else {
+                        ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(ClipData.newPlainText(env.name, json));
+                        Toast.makeText(ctx, "Environment JSON copied", Toast.LENGTH_SHORT).show();
+                    }
+                });
     }
 }

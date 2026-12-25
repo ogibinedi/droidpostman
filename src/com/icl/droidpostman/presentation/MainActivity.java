@@ -64,7 +64,7 @@ public class MainActivity extends Activity implements FilePickerHost {
                 request,
                 new CollectionsScreen(this, app, this, r -> open(request, r)),
                 new HistoryScreen(this, app, r -> open(request, r)),
-                new EnvironmentScreen(this, app, this::updateEnvChip)};
+                new EnvironmentScreen(this, app, this, this::updateEnvChip)};
 
         content = new FrameLayout(this);
         content.setBackgroundColor(Ui.BG);

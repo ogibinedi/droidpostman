@@ -3,7 +3,10 @@ package com.icl.droidpostman.presentation;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -15,6 +18,8 @@ import com.icl.droidpostman.presentation.ui.Dialogs;
 import com.icl.droidpostman.presentation.ui.Ui;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 final class CollectionsScreen implements Screen {
@@ -23,7 +28,9 @@ final class CollectionsScreen implements Screen {
     private final FilePickerHost picker;
     private final Consumer<ApiRequest> opener;
     private final ScrollView root;
+    private final EditText searchInput;
     private final LinearLayout list;
+    private String query = "";
 
     CollectionsScreen(Context ctx, AppContainer app, FilePickerHost picker, Consumer<ApiRequest> opener) {
         this.ctx = ctx;
@@ -45,6 +52,17 @@ final class CollectionsScreen implements Screen {
                 Ui.weight(ctx, 1, 4, 0, 0, 0));
         col.addView(bar, Ui.fill());
 
+        searchInput = Ui.input(ctx, "Search collections or requests…");
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                query = s.toString().trim().toLowerCase(Locale.US);
+                onShow();
+            }
+        });
+        col.addView(searchInput, Ui.fillWithTop(ctx, 8));
+
         list = Ui.column(ctx);
         col.addView(list);
         root.addView(col);
@@ -56,19 +74,36 @@ final class CollectionsScreen implements Screen {
         list.removeAllViews();
         List<RequestCollection> all = app.collections.all();
         if (all.isEmpty()) {
-            LinearLayout card = Ui.card(ctx);
-            card.addView(Ui.bold(ctx, "No collections yet", 15, Ui.TEXT));
-            TextView sub = Ui.text(ctx,
-                    "Save a request from the Request tab, or import a Postman v2.1 JSON collection.",
-                    13, Ui.MUTED);
-            sub.setPadding(0, Ui.dp(ctx, 4), 0, 0);
-            card.addView(sub);
-            list.addView(card, Ui.fillWithTop(ctx, 12));
+            addEmpty("No collections yet",
+                    "Save a request from the Request tab, or import a Postman v2.1 JSON collection.");
+            return;
         }
-        for (RequestCollection c : all) addCollection(c);
+        int shown = 0;
+        for (RequestCollection c : all) {
+            if (addCollection(c)) shown++;
+        }
+        if (shown == 0) {
+            addEmpty("No matching requests", "Try another search keyword.");
+        }
     }
 
-    private void addCollection(RequestCollection c) {
+    private void addEmpty(String title, String body) {
+        LinearLayout card = Ui.card(ctx);
+        card.addView(Ui.bold(ctx, title, 15, Ui.TEXT));
+        TextView sub = Ui.text(ctx, body, 13, Ui.MUTED);
+        sub.setPadding(0, Ui.dp(ctx, 4), 0, 0);
+        card.addView(sub);
+        list.addView(card, Ui.fillWithTop(ctx, 12));
+    }
+
+    private boolean addCollection(RequestCollection c) {
+        boolean colMatch = query.isEmpty() || c.name.toLowerCase(Locale.US).contains(query);
+        int matches = 0;
+        for (ApiRequest r : c.requests) {
+            if (colMatch || matchesRequest(r)) matches++;
+        }
+        if (!colMatch && matches == 0) return false;
+
         LinearLayout card = Ui.card(ctx);
         card.setPadding(0, 0, 0, 0);
 
@@ -99,9 +134,20 @@ final class CollectionsScreen implements Screen {
             card.addView(empty);
         }
         for (ApiRequest r : c.requests) {
+            if (!colMatch && !matchesRequest(r)) continue;
             card.addView(Ui.divider(ctx));
             card.addView(Ui.requestRow(ctx, r.method, r.displayName(), r.url,
                     v -> opener.accept(r.copy()),
+                    v -> {
+                        ApiRequest dup = r.copy();
+                        dup.id = UUID.randomUUID().toString();
+                        dup.name = r.displayName() + " (copy)";
+                        dup.createdAt = System.currentTimeMillis();
+                        c.requests.add(dup);
+                        app.collections.save(c);
+                        Toast.makeText(ctx, "Duplicated", Toast.LENGTH_SHORT).show();
+                        onShow();
+                    },
                     v -> Dialogs.confirm(ctx, "Delete request?", () -> {
                         c.requests.remove(r);
                         app.collections.save(c);
@@ -109,6 +155,13 @@ final class CollectionsScreen implements Screen {
                     })));
         }
         list.addView(card, Ui.fillWithTop(ctx, 10));
+        return true;
+    }
+
+    private boolean matchesRequest(ApiRequest r) {
+        return r.displayName().toLowerCase(Locale.US).contains(query)
+                || r.url.toLowerCase(Locale.US).contains(query)
+                || r.method.toLowerCase(Locale.US).contains(query);
     }
 
     private TextView action(String label, int color, View.OnClickListener l) {
@@ -119,18 +172,15 @@ final class CollectionsScreen implements Screen {
     }
 
     private void importMenu() {
-        new android.app.AlertDialog.Builder(ctx)
-                .setTitle("Import Postman v2.1")
-                .setItems(new String[]{"Pick JSON file", "Paste JSON text"}, (d, which) -> {
+        Dialogs.choices(ctx, "Import Postman v2.1",
+                new String[]{"Pick JSON file", "Paste JSON text"}, which -> {
                     if (which == 0) {
                         picker.openJsonFile(this::doImport);
                     } else {
                         Dialogs.multiline(ctx, "Paste Postman v2.1 JSON",
                                 "{\"info\":{\"name\":\"...\"},\"item\":[...]}", "Import", this::doImport);
                     }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                });
     }
 
     private void doImport(String text) {
@@ -147,9 +197,8 @@ final class CollectionsScreen implements Screen {
     private void exportMenu(RequestCollection c) {
         String json = app.codec.encode(c);
         String filename = c.name.replaceAll("[^a-zA-Z0-9._-]+", "_") + ".postman_collection.json";
-        new android.app.AlertDialog.Builder(ctx)
-                .setTitle("Export \"" + c.name + "\"")
-                .setItems(new String[]{"Save as JSON file", "Copy JSON to clipboard"}, (d, which) -> {
+        Dialogs.choices(ctx, "Export \"" + c.name + "\"",
+                new String[]{"Save as JSON file", "Copy JSON to clipboard"}, which -> {
                     if (which == 0) {
                         picker.saveJsonFile(filename, json);
                     } else {
@@ -157,8 +206,6 @@ final class CollectionsScreen implements Screen {
                         cm.setPrimaryClip(ClipData.newPlainText(c.name, json));
                         Toast.makeText(ctx, "Collection JSON copied", Toast.LENGTH_SHORT).show();
                     }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                });
     }
 }

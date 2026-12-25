@@ -255,9 +255,15 @@ public final class Ui {
         return ERR_SOFT;
     }
 
-    /** A tappable list row: [METHOD] title / subtitle, optional delete button. */
     public static View requestRow(Context c, String method, String title, String subtitle,
                                   View.OnClickListener onClick, View.OnClickListener onDelete) {
+        return requestRow(c, method, title, subtitle, onClick, null, onDelete);
+    }
+
+    /** A tappable list row: [METHOD] title / subtitle, optional duplicate and delete actions. */
+    public static View requestRow(Context c, String method, String title, String subtitle,
+                                  View.OnClickListener onClick, View.OnClickListener onDuplicate,
+                                  View.OnClickListener onDelete) {
         LinearLayout row = row(c);
         row.setBackground(ripple(c, CARD, 0, 0, 0x121E2430));
         pad(row, 12, 10);
@@ -283,6 +289,13 @@ public final class Ui {
         }
         row.addView(col, weight(1));
 
+        if (onDuplicate != null) {
+            TextView dup = bold(c, "Dup", 11, INFO);
+            pad(dup, 8, 6);
+            dup.setBackground(ripple(c, 0x00000000, 0, 8, 0x1A1D4ED8));
+            dup.setOnClickListener(onDuplicate);
+            row.addView(dup);
+        }
         if (onDelete != null) {
             TextView x = bold(c, "✕", 14, MUTED);
             pad(x, 10, 6);

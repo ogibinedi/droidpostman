@@ -20,6 +20,7 @@ final class JsonMapper {
         for (KeyValue kv : list) {
             JSONObject o = new JSONObject().put("k", kv.key).put("v", kv.value).put("on", kv.enabled);
             if (kv.file != null) o.put("f", kv.file);
+            if (kv.secret) o.put("sec", true);
             a.put(o);
         }
         return a;
@@ -33,7 +34,7 @@ final class JsonMapper {
             if (o != null) {
                 String f = o.optString("f", "");
                 out.add(new KeyValue(o.optString("k"), o.optString("v"), o.optBoolean("on", true),
-                        f.isEmpty() ? null : f));
+                        f.isEmpty() ? null : f, o.optBoolean("sec", false)));
             }
         }
         return out;
