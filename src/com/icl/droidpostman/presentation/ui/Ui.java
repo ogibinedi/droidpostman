@@ -223,6 +223,21 @@ public final class Ui {
         return v;
     }
 
+    /** GPU-accelerated directional fade+slide entrance for tab content switches. */
+    public static void animateTabEnter(View view, int direction) {
+        if (view == null) return;
+        view.animate().cancel();
+        float shift = direction == 0 ? 0f : direction * dp(view.getContext(), 14);
+        view.setAlpha(0f);
+        view.setTranslationX(shift);
+        view.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setDuration(190)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2.1f))
+                .start();
+    }
+
     public static int methodColor(String m) {
         switch (m) {
             case "GET": return OK;

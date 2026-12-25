@@ -4,6 +4,12 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-25
+
+### Changed
+- **Transisi tab halus di semua navigasi tab:** `Tabs` kini memiliki indikator bar aktif yang bergeser mulus (`translationX` + ease-out `DecelerateInterpolator`) serta transisi warna label (`ArgbEvaluator`). Helper bersama `Ui.animateTabEnter(...)` menerapkan animasi fade + slide terarah berbasis GPU pada tab request (`Params`/`Headers`/`Auth`/`Body`/`Opts`), tab response (`Body`/`Headers`/`Preview`, indikator ikut tersinkron saat berpindah multi-tab), dan navigasi bawah (`Request`/`Collections`/`History`/`Env`). Keempat layar utama kini dipasang sekali dengan `VISIBLE`/`GONE` (tanpa `removeAllViews()`) sehingga perpindahan layar instan dan posisi scroll tetap terjaga.
+- Versi dinaikkan ke `0.7.3` (`versionCode=15`) di `version.properties` dan `AndroidManifest.xml`.
+
 ## [0.7.2] - 2026-12-25
 
 ### Fixed

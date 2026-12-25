@@ -80,11 +80,13 @@ final class RequestScreen implements Screen {
     private final TextView findCount;
 
     private final TextView statusBadge, meta, responseText;
+    private final Tabs responseTabs;
     private final HorizontalScrollView codeScroll;
     private final FrameLayout previewHost;
     private WebView previewWebView;
     private ApiResponse lastResponse;
     private int respTab;
+    private int activePanelIndex = -1;
     private boolean prettyMode = true;
     private boolean fullPreview;
     private String findQuery = "";
@@ -250,10 +252,7 @@ final class RequestScreen implements Screen {
         respHead.addView(meta, Ui.weight(1));
         respCard.addView(respHead, Ui.fill());
 
-        Tabs responseTabs = new Tabs(ctx, new String[]{"Body", "Headers", "Preview"}, i -> {
-            respTab = i;
-            renderResponse();
-        });
+        responseTabs = new Tabs(ctx, new String[]{"Body", "Headers", "Preview"}, this::onResponseTabSelected);
         responseTabs.select(0, false);
         respCard.addView(responseTabs, Ui.fillWithTop(ctx, 8));
 
@@ -399,6 +398,7 @@ final class RequestScreen implements Screen {
         lastResponse = st.response;
         respTab = st.respTab;
         prettyMode = st.prettyMode;
+        responseTabs.select(respTab, false);
         prettyToggle.setText(prettyMode ? "Pretty" : "Raw");
         if (lastResponse == null) resetResponseView();
         else renderResponse();
@@ -413,6 +413,8 @@ final class RequestScreen implements Screen {
         activeTabIndex = tabs.size() - 1;
         load(st.request, false);
         lastResponse = null;
+        respTab = 0;
+        responseTabs.select(0, false);
         resetResponseView();
         scheduleTabStripRender();
     }
@@ -428,6 +430,7 @@ final class RequestScreen implements Screen {
         lastResponse = st.response;
         respTab = st.respTab;
         prettyMode = st.prettyMode;
+        responseTabs.select(respTab, false);
         prettyToggle.setText(prettyMode ? "Pretty" : "Raw");
         if (lastResponse == null) resetResponseView();
         else renderResponse();
@@ -764,8 +767,25 @@ final class RequestScreen implements Screen {
                 .show();
     }
 
+    private void onResponseTabSelected(int i) {
+        int prev = respTab;
+        respTab = i;
+        renderResponse();
+        if (prev != i && lastResponse != null) {
+            View target = i == 2 ? previewHost : codeScroll;
+            Ui.animateTabEnter(target, i > prev ? 1 : -1);
+        }
+    }
+
     private void showPanel(int index) {
-        for (int i = 0; i < panels.length; i++) panels[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+        int prev = activePanelIndex;
+        activePanelIndex = index;
+        for (int i = 0; i < panels.length; i++) {
+            panels[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+        }
+        if (prev >= 0 && prev != index && index >= 0 && index < panels.length) {
+            Ui.animateTabEnter(panels[index], index > prev ? 1 : -1);
+        }
     }
 
     private void send() {

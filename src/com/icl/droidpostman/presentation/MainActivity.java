@@ -46,7 +46,7 @@ public class MainActivity extends Activity implements FilePickerHost {
     private Screen[] screens;
     private Tabs nav;
     private TextView envChip;
-    private int activeTab;
+    private int activeTab = -1;
 
     private OnFilePicked pendingAttachment;
     private OnTextRead pendingJsonRead;
@@ -83,6 +83,12 @@ public class MainActivity extends Activity implements FilePickerHost {
 
         content = new FrameLayout(this);
         content.setBackgroundColor(Ui.BG);
+        for (Screen s : screens) {
+            View v = s.view();
+            v.setVisibility(View.GONE);
+            content.addView(v, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         nav = new Tabs(this, new String[]{"Request", "Collections", "History", "Env"}, true, this::show);
 
         LinearLayout root = Ui.column(this);
@@ -190,11 +196,15 @@ public class MainActivity extends Activity implements FilePickerHost {
     }
 
     private void show(int index) {
+        int prev = activeTab;
         activeTab = index;
-        content.removeAllViews();
-        View v = screens[index].view();
-        content.addView(v);
+        for (int i = 0; i < screens.length; i++) {
+            screens[i].view().setVisibility(i == index ? View.VISIBLE : View.GONE);
+        }
         screens[index].onShow();
+        if (prev >= 0 && prev != index) {
+            Ui.animateTabEnter(screens[index].view(), index > prev ? 1 : -1);
+        }
     }
 
     @Override public void pickAttachment(OnFilePicked callback) {
