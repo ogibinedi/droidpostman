@@ -5,3 +5,9 @@ build/
 *.keystore
 keystore.properties
 tools/android.jar
+node_modules/
+dist/
+*.db
+*.db-wal
+*.db-shm
+.env

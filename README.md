@@ -55,6 +55,8 @@ droid-postman/
 │   ├── di/                      # AppContainer (composition root)
 │   └── presentation/            # MainActivity, screens, UI helpers (Ui, Tabs, JsonHighlighter, KeyValueEditor, Dialogs)
 ├── tools/                       # android.jar, droidpostman.jks (tidak di-commit)
+├── examples/
+│   └── restapi-lab/             # contoh API CRUD (Hono + SQLite + Vite/Bootstrap 5)
 ├── docs/
 ├── build.sh
 ├── PRD.md
@@ -88,6 +90,16 @@ Prasyarat di Termux: `pkg install openjdk-21 aapt aapt2 d8 apksigner zipalign py
 ```
 
 Install lewat file manager dari `Download/DroidPostman-v0.1.0+1.apk`, `termux-open`, atau `adb install`.
+
+## Contoh API untuk Pengujian
+
+Folder [examples/restapi-lab](examples/restapi-lab/README.md) berisi monorepo TypeScript (`Hono` + `SQLite` `node:sqlite` + `Vite` + `Bootstrap 5` + `Font Awesome`) dengan operasi CRUD lengkap untuk langsung diuji dari DroidPostman (`http://localhost:3000/api/tasks`) maupun browser (`http://localhost:5173`).
+
+```bash
+cd examples/restapi-lab
+npm install
+npm run dev
+```
 
 ## Dokumen
 

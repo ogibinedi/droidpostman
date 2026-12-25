@@ -44,6 +44,7 @@ Legenda: [x] selesai, [~] sedang dikerjakan, [ ] belum
 - [ ] Uji manual di perangkat (GET/POST/PATCH/DELETE ke `restapi-lab`, multipart upload, cURL import/export, Postman v2.1 import/export, About dialog)
 
 ## Catatan
-- Repository GitHub: `git@github.com:ogibinedi/droidpostman.git` (`.gitignore` mengecualikan `tools/android.jar`, `*.jks`, `*.keystore`, `keystore.properties`, `*.apk`, dan `build/`).
+- Repository GitHub: `git@github.com:ogibinedi/droidpostman.git` (`.gitignore` mengecualikan `tools/android.jar`, `*.jks`, `*.keystore`, `keystore.properties`, `*.apk`, `build/`, `node_modules/`, `dist/`, dan `*.db*`).
+- Contoh API CRUD + Web UI tersedia di `examples/restapi-lab/`.
 - Ukuran APK: v0.1.0+1 (`com.icl.droidpostman`) = 61 KB.
 - Package direset ke `com.icl.droidpostman` sebagai rilis awal v0.1.0 (build 1); prototipe lama `com.droidpostman` di HP bisa di-uninstall manual.

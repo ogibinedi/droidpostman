@@ -4,6 +4,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+### Added
+- Menambahkan contoh proyek API CRUD + Web UI di `examples/restapi-lab/` (Hono + SQLite `node:sqlite` + Vite + Bootstrap 5 + Font Awesome CDN) untuk pengujian langsung dengan DroidPostman.
+- Menambahkan aturan `.gitignore` untuk `node_modules/`, `dist/`, `*.db*`, dan `.env`.
+
 ## [0.1.0] - 2026-12-25
 
 Rilis awal dengan package ID `com.icl.droidpostman` (build `1`).
