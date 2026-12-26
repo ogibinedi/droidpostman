@@ -23,11 +23,13 @@ Klien REST API ala Postman untuk Android. Ditulis dengan **Java murni** (tanpa A
 
 ## Screenshot
 
-| Request | Collections | History |
-| :---: | :---: | :---: |
-| ![Request](docs/screenshots/request.png) | ![Collections](docs/screenshots/collection.png) | ![History](docs/screenshots/history.png) |
-| **Environment** | **About (`v0.7.3+15`)** | |
-| ![Environment](docs/screenshots/env.png) | ![About](docs/screenshots/about.png) | |
+| Request | Collections |
+| :---: | :---: |
+| ![Request](docs/screenshots/request.png) | ![Collections](docs/screenshots/collection.png) |
+| **History** | **Environment** |
+| ![History](docs/screenshots/history.png) | ![Environment](docs/screenshots/env.png) |
+| **About (`v0.7.3+15`)** | |
+| ![About](docs/screenshots/about.png) | |
 
 ## Fitur
 
